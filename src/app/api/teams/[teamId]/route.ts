@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { realtimeHub } from "@/lib/realtime";
 
 const updateTeamSchema = z.object({
   name: z.string().min(1).max(120).optional(),
@@ -14,6 +15,7 @@ const updateTeamSchema = z.object({
   primaryColor: z.string().max(32).optional(),
   secondaryColor: z.string().max(32).optional(),
   textColor: z.string().max(32).optional(),
+  syncMatchId: z.number().int().positive().nullable().optional(),
   players: z
     .array(
       z.object({
@@ -23,6 +25,8 @@ const updateTeamSchema = z.object({
         displayName: z.string().max(80).nullable().optional(),
         position: z.string().min(1).max(16).default("MID"),
         photoUrl: z.string().max(512).nullable().optional(),
+        isOnPitch: z.boolean().optional(),
+        isStarter: z.boolean().optional(),
       })
     )
     .optional(),
@@ -101,6 +105,24 @@ export async function PATCH(
           data: { isActive: false },
         });
 
+        // Also remove deactivated players from syncMatchId lineup cleanly
+        if (data.syncMatchId) {
+          await tx.matchLineup.deleteMany({
+            where: {
+              matchId: data.syncMatchId,
+              teamId: id,
+              ...(keepIds.length > 0 ? { playerId: { notIn: keepIds } } : {}),
+            },
+          });
+        }
+
+        const syncedPlayers: Array<{
+          playerId: number;
+          jerseyNumber: number;
+          isOnPitch?: boolean;
+          isStarter?: boolean;
+        }> = [];
+
         for (const p of data.players) {
           if (p.id) {
             await tx.player.update({
@@ -114,8 +136,14 @@ export async function PATCH(
                 isActive: true,
               },
             });
+            syncedPlayers.push({
+              playerId: p.id,
+              jerseyNumber: p.jerseyNumber,
+              isOnPitch: p.isOnPitch,
+              isStarter: p.isStarter,
+            });
           } else {
-            await tx.player.create({
+            const created = await tx.player.create({
               data: {
                 teamId: id,
                 jerseyNumber: p.jerseyNumber,
@@ -125,6 +153,58 @@ export async function PATCH(
                 photoUrl: p.photoUrl ?? null,
                 isActive: true,
               },
+            });
+            syncedPlayers.push({
+              playerId: created.id,
+              jerseyNumber: p.jerseyNumber,
+              isOnPitch: p.isOnPitch,
+              isStarter: p.isStarter,
+            });
+          }
+        }
+
+        // Sync MatchLineup (jerseyNumber + On Pitch / Bench status) for the selected match
+        if (data.syncMatchId) {
+          for (const sp of syncedPlayers) {
+            const onPitch =
+              sp.isOnPitch !== undefined
+                ? sp.isOnPitch
+                : (sp.isStarter ?? true);
+            const starter =
+              sp.isStarter !== undefined ? sp.isStarter : onPitch;
+
+            await tx.matchLineup.upsert({
+              where: {
+                matchId_playerId: {
+                  matchId: data.syncMatchId,
+                  playerId: sp.playerId,
+                },
+              },
+              update: {
+                jerseyNumber: sp.jerseyNumber,
+                isStarter: starter,
+                isOnPitch: onPitch,
+              },
+              create: {
+                matchId: data.syncMatchId,
+                teamId: id,
+                playerId: sp.playerId,
+                jerseyNumber: sp.jerseyNumber,
+                isStarter: starter,
+                isOnPitch: onPitch,
+              },
+            });
+          }
+        } else {
+          // Still keep jersey numbers synced in any active/scheduled matches
+          for (const sp of syncedPlayers) {
+            await tx.matchLineup.updateMany({
+              where: {
+                teamId: id,
+                playerId: sp.playerId,
+                match: { status: { in: ["LIVE", "PAUSED", "SCHEDULED"] } },
+              },
+              data: { jerseyNumber: sp.jerseyNumber },
             });
           }
         }
@@ -140,6 +220,21 @@ export async function PATCH(
         },
       });
     });
+
+    // Push live SSE updates to any match featuring this team so overlays refresh immediately
+    const linkedMatches = await prisma.match.findMany({
+      where: {
+        OR: [{ homeTeamId: id }, { awayTeamId: id }],
+        status: { in: ["LIVE", "PAUSED", "SCHEDULED"] },
+      },
+      select: { id: true },
+    });
+    const broadcastIds = new Set<number>(linkedMatches.map((m) => m.id));
+    if (data.syncMatchId) broadcastIds.add(data.syncMatchId);
+
+    for (const mId of broadcastIds) {
+      await realtimeHub.broadcastMatchUpdate(mId);
+    }
 
     return NextResponse.json({ team });
   } catch (err) {

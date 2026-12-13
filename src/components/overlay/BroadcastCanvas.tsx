@@ -127,6 +127,22 @@ export function BroadcastCanvas({
     }
   };
 
+  // Headless fullscreen keyboard shortcut on Overlay page (Press F or Alt+Enter)
+  useEffect(() => {
+    if (contained) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) ||
+        (e.altKey && e.key === "Enter")
+      ) {
+        e.preventDefault();
+        toggleOverlayFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [contained]);
+
   const layout = useMemo<TemplateLayout>(() => {
     const base = normalizeTemplateLayout(
       layoutOverride ?? match.template?.layoutJson ?? DEFAULT_TEMPLATE_LAYOUT
@@ -259,6 +275,7 @@ export function BroadcastCanvas({
   return (
     <div
       ref={containerRef}
+      onDoubleClick={!contained ? toggleOverlayFullscreen : undefined}
       className={`relative overflow-hidden select-none flex items-center justify-center ${
         contained ? "w-full h-full" : "w-screen h-screen"
       }`}
@@ -328,7 +345,11 @@ export function BroadcastCanvas({
           <button
             type="button"
             onClick={toggleOverlayFullscreen}
-            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Overlay"}
+            title={
+              isFullscreen
+                ? "Exit Fullscreen (Press F)"
+                : "Headless Fullscreen Overlay (Press F)"
+            }
             className="p-2 rounded-lg bg-slate-950/75 hover:bg-slate-900 border border-white/20 text-white/90 shadow-lg backdrop-blur-md transition-colors"
           >
             {isFullscreen ? (

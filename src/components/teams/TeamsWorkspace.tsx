@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   ListChecks,
+  Pencil,
   Play,
   Plus,
   Trash2,
@@ -14,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import type { PlayerDTO, TeamDTO, TemplateDTO } from "@/lib/types";
+import { TeamEditorModal } from "./TeamEditorModal";
 
 interface TeamWithPlayers extends TeamDTO {
   players: PlayerDTO[];
@@ -27,8 +29,10 @@ interface MatchListItem {
   phase: string;
   homeScore: number;
   awayScore: number;
-  homeTeam: { name: string; shortName: string; primaryColor: string };
-  awayTeam: { name: string; shortName: string; primaryColor: string };
+  homeTeamId?: number;
+  awayTeamId?: number;
+  homeTeam: { id?: number; name: string; shortName: string; primaryColor: string };
+  awayTeam: { id?: number; name: string; shortName: string; primaryColor: string };
 }
 
 interface DraftPlayer {
@@ -172,6 +176,7 @@ export function TeamsWorkspace() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [editingTeam, setEditingTeam] = useState<TeamWithPlayers | null>(null);
 
   // Bulk form state
   const [bulkMode, setBulkMode] = useState<"form" | "paste">("form");
@@ -590,6 +595,15 @@ export function TeamsWorkspace() {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingTeam(team)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 text-xs font-bold transition-colors"
+                        title="Edit team name, colors, players, positions, numbers & On-Pitch/Bench"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit Team</span>
+                      </button>
                       <label className="cursor-pointer flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">
                         <Upload className="w-3.5 h-3.5" />
                         <span>Logo</span>
@@ -1378,6 +1392,17 @@ export function TeamsWorkspace() {
           )}
         </div>
       )}
+      {/* Team & Squad Editor Modal */}
+      <TeamEditorModal
+        team={editingTeam}
+        matches={matchesList}
+        onClose={() => setEditingTeam(null)}
+        onSaved={async (msg) => {
+          setEditingTeam(null);
+          setMessage(msg);
+          await loadData();
+        }}
+      />
     </div>
   );
 }
