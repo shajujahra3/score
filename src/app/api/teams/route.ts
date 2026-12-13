@@ -1,0 +1,92 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { ensureSport, formatApiError } from "@/lib/ensure-sport";
+
+const playerInputSchema = z.object({
+  jerseyNumber: z.number().int().min(0).max(99),
+  name: z.string().min(1).max(120),
+  displayName: z.string().max(80).nullable().optional(),
+  position: z.string().min(1).max(16).default("MID"),
+  photoUrl: z.string().max(512).nullable().optional(),
+  isStarter: z.boolean().optional(),
+});
+
+const createTeamSchema = z.object({
+  sportSlug: z.string().default("soccer"),
+  name: z.string().min(1).max(120),
+  shortName: z.string().min(2).max(6).transform((v) => v.toUpperCase()),
+  logoUrl: z.string().max(512).nullable().optional(),
+  primaryColor: z.string().max(32).default("#1D4ED8"),
+  secondaryColor: z.string().max(32).default("#0F172A"),
+  textColor: z.string().max(32).default("#FFFFFF"),
+  players: z.array(playerInputSchema).default([]),
+});
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const sportSlug = searchParams.get("sport") || undefined;
+
+    const teams = await prisma.team.findMany({
+      where: sportSlug ? { sport: { slug: sportSlug } } : undefined,
+      include: {
+        sport: { select: { id: true, slug: true, name: true } },
+        players: {
+          where: { isActive: true },
+          orderBy: [{ jerseyNumber: "asc" }, { id: "asc" }],
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+
+    return NextResponse.json({ teams });
+  } catch (err) {
+    console.error("GET /api/teams error:", err);
+    return NextResponse.json({ error: "Failed to load teams" }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const data = createTeamSchema.parse(body);
+
+    const sport = await ensureSport(data.sportSlug);
+
+    const team = await prisma.team.create({
+      data: {
+        sportId: sport.id,
+        name: data.name,
+        shortName: data.shortName,
+        logoUrl: data.logoUrl ?? null,
+        primaryColor: data.primaryColor,
+        secondaryColor: data.secondaryColor,
+        textColor: data.textColor,
+        players: {
+          create: data.players.map((p) => ({
+            jerseyNumber: p.jerseyNumber,
+            name: p.name,
+            displayName: p.displayName ?? null,
+            position: p.position.toUpperCase(),
+            photoUrl: p.photoUrl ?? null,
+          })),
+        },
+      },
+      include: {
+        players: { orderBy: { jerseyNumber: "asc" } },
+      },
+    });
+
+    return NextResponse.json({ team }, { status: 201 });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return NextResponse.json({ error: err.errors }, { status: 400 });
+    }
+    console.error("POST /api/teams error:", err);
+    return NextResponse.json(
+      { error: formatApiError(err, "Failed to create team") },
+      { status: 500 }
+    );
+  }
+}

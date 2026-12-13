@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="kuwGrad" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E40AF"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 8L104 24V62C104 88 84 105 60 113C36 105 16 88 16 62V24L60 8Z" fill="url(#kuwGrad)" stroke="#E0F2FE" stroke-width="5"/>
+  <path d="M60 18L94 30V60C94 80 78 94 60 101C42 94 26 80 26 60V30L60 18Z" fill="#0F172A" fill-opacity="0.25"/>
+  <circle cx="60" cy="48" r="14" stroke="#F8FAFC" stroke-width="3.5" fill="none"/>
+  <polygon points="60,38 64,45 71,45 66,50 68,57 60,53 52,57 54,50 49,45 56,45" fill="#FACC15"/>
+  <text x="60" y="84" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="18" letter-spacing="2">KUW</text>
+</svg>

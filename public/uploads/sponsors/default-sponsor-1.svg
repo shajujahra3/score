@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none">
+  <rect x="2" y="2" width="236" height="60" rx="12" fill="#0F172A" fill-opacity="0.85" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="36" cy="32" r="14" fill="#38BDF8"/>
+  <path d="M30 32L35 37L43 27" stroke="#0F172A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="62" y="38" fill="#F8FAFC" font-family="Arial, sans-serif" font-weight="800" font-size="20" letter-spacing="2">AEROPLAY</text>
+</svg>

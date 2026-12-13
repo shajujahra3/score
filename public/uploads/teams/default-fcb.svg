@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="rmaGrad" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B91C1C"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 8L104 24V62C104 88 84 105 60 113C36 105 16 88 16 62V24L60 8Z" fill="url(#rmaGrad)" stroke="#FEF3C7" stroke-width="5"/>
+  <path d="M24 38L96 82" stroke="#FFFFFF" stroke-width="8" stroke-opacity="0.28"/>
+  <path d="M44 38L52 28L60 36L68 28L76 38H44Z" fill="#FEF08A"/>
+  <rect x="44" y="40" width="32" height="5" rx="2" fill="#FEF08A"/>
+  <text x="60" y="82" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="18" letter-spacing="2">FCB</text>
+</svg>

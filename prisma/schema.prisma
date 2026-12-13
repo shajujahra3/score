@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum SponsorPlacement {
+  SCOREBUG_CORNER
+  LOWER_THIRD
+  LINEUP_FOOTER
+  ROTATING_STRIP
+}
+
+enum ThemePreset {
+  FIFA_MODERN
+  CHAMPIONS_DARK
+  CLEAN_MINIMAL
+  BROADCAST_BOLD
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  PAUSED
+  FINISHED
+}
+
+enum MatchPhase {
+  PRE_MATCH
+  FIRST_HALF
+  HALF_TIME
+  SECOND_HALF
+  EXTRA_TIME_1
+  EXTRA_TIME_BREAK
+  EXTRA_TIME_2
+  PENALTIES
+  FULL_TIME
+}
+
+enum MatchEventType {
+  GOAL
+  OWN_GOAL
+  PENALTY_GOAL
+  PENALTY_MISS
+  YELLOW_CARD
+  SECOND_YELLOW_RED
+  RED_CARD
+  SUBSTITUTION
+  PERIOD_START
+  PERIOD_END
+  SCORE_OVERRIDE
+}
+
+enum PenaltyKickResult {
+  SCORED
+  MISSED
+  SAVED
+}
+
+model Sport {
+  id         Int        @id @default(autoincrement())
+  slug       String     @unique @db.VarChar(64)
+  name       String     @db.VarChar(100)
+  configJson Json       @map("config_json")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  teams     Team[]
+  templates Template[]
+  matches   Match[]
+
+  @@map("sports")
+}
+
+model Team {
+  id             Int      @id @default(autoincrement())
+  sportId        Int      @map("sport_id")
+  name           String   @db.VarChar(120)
+  shortName      String   @map("short_name") @db.VarChar(6)
+  logoUrl        String?  @map("logo_url") @db.VarChar(512)
+  primaryColor   String   @default("#1D4ED8") @map("primary_color") @db.VarChar(32)
+  secondaryColor String   @default("#0F172A") @map("secondary_color") @db.VarChar(32)
+  textColor      String   @default("#FFFFFF") @map("text_color") @db.VarChar(32)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  sport        Sport                 @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  players      Player[]
+  homeMatches  Match[]               @relation("HomeTeam")
+  awayMatches  Match[]               @relation("AwayTeam")
+  lineups      MatchLineup[]
+  events       MatchEvent[]
+  penaltyKicks PenaltyShootoutKick[]
+
+  @@index([sportId])
+  @@index([shortName])
+  @@map("teams")
+}
+
+model Player {
+  id           Int      @id @default(autoincrement())
+  teamId       Int      @map("team_id")
+  jerseyNumber Int      @map("jersey_number")
+  name         String   @db.VarChar(120)
+  displayName  String?  @map("display_name") @db.VarChar(80)
+  position     String   @default("MID") @db.VarChar(16)
+  photoUrl     String?  @map("photo_url") @db.VarChar(512)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  team            Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  lineups         MatchLineup[]
+  primaryEvents   MatchEvent[]          @relation("PrimaryPlayer")
+  secondaryEvents MatchEvent[]          @relation("SecondaryPlayer")
+  penaltyKicks    PenaltyShootoutKick[]
+
+  @@index([teamId])
+  @@index([jerseyNumber])
+  @@index([teamId, jerseyNumber])
+  @@map("players")
+}
+
+model Sponsor {
+  id                 Int              @id @default(autoincrement())
+  name               String           @db.VarChar(120)
+  logoUrl            String           @map("logo_url") @db.VarChar(512)
+  placement          SponsorPlacement @default(SCOREBUG_CORNER)
+  displayDurationSec Int              @default(10) @map("display_duration_sec")
+  isActive           Boolean          @default(true) @map("is_active")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  @@index([isActive, placement])
+  @@map("sponsors")
+}
+
+model Template {
+  id          Int         @id @default(autoincrement())
+  sportId     Int         @map("sport_id")
+  name        String      @db.VarChar(120)
+  themePreset ThemePreset @default(FIFA_MODERN) @map("theme_preset")
+  layoutJson  Json        @map("layout_json")
+  isDefault   Boolean     @default(false) @map("is_default")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  sport   Sport   @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  matches Match[]
+
+  @@index([sportId, isDefault])
+  @@map("templates")
+}
+
+model Match {
+  id                       Int         @id @default(autoincrement())
+  sportId                  Int         @map("sport_id")
+  templateId               Int?        @map("template_id")
+  title                    String      @db.VarChar(160)
+  venue                    String?     @db.VarChar(160)
+  homeTeamId               Int         @map("home_team_id")
+  awayTeamId               Int         @map("away_team_id")
+  homeScore                Int         @default(0) @map("home_score")
+  awayScore                Int         @default(0) @map("away_score")
+  homePenalties            Int         @default(0) @map("home_penalties")
+  awayPenalties            Int         @default(0) @map("away_penalties")
+  status                   MatchStatus @default(SCHEDULED)
+  phase                    MatchPhase  @default(PRE_MATCH)
+  halfDurationMinutes      Int         @default(45) @map("half_duration_minutes")
+  extraTimeDurationMinutes Int         @default(15) @map("extra_time_duration_minutes")
+  clockSeconds             Int         @default(0) @map("clock_seconds")
+  stoppageMinutes          Int         @default(0) @map("stoppage_minutes")
+  clockRunning             Boolean     @default(false) @map("clock_running")
+  clockStartedAt           DateTime?   @map("clock_started_at")
+  activeOverlayBannerJson  Json?       @map("active_overlay_banner_json")
+  createdAt                DateTime    @default(now()) @map("created_at")
+  updatedAt                DateTime    @updatedAt @map("updated_at")
+
+  sport        Sport                 @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  template     Template?             @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  homeTeam     Team                  @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: Restrict)
+  awayTeam     Team                  @relation("AwayTeam", fields: [awayTeamId], references: [id], onDelete: Restrict)
+  lineups      MatchLineup[]
+  events       MatchEvent[]
+  penaltyKicks PenaltyShootoutKick[]
+  shareLinks   ControlShareLink[]
+
+  @@index([status])
+  @@index([sportId])
+  @@index([homeTeamId])
+  @@index([awayTeamId])
+  @@map("matches")
+}
+
+model MatchLineup {
+  id              Int      @id @default(autoincrement())
+  matchId         Int      @map("match_id")
+  teamId          Int      @map("team_id")
+  playerId        Int      @map("player_id")
+  jerseyNumber    Int      @map("jersey_number")
+  isStarter       Boolean  @default(true) @map("is_starter")
+  isOnPitch       Boolean  @default(true) @map("is_on_pitch")
+  formationX      Float?   @map("formation_x")
+  formationY      Float?   @map("formation_y")
+  yellowCards     Int      @default(0) @map("yellow_cards")
+  redCard         Boolean  @default(false) @map("red_card")
+  subbedInMinute  Int?     @map("subbed_in_minute")
+  subbedOutMinute Int?     @map("subbed_out_minute")
+
+  match  Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+  @@index([matchId, teamId])
+  @@index([matchId, jerseyNumber])
+  @@map("match_lineups")
+}
+
+model MatchEvent {
+  id                Int            @id @default(autoincrement())
+  matchId           Int            @map("match_id")
+  teamId            Int?           @map("team_id")
+  playerId          Int?           @map("player_id")
+  secondaryPlayerId Int?           @map("secondary_player_id")
+  eventType         MatchEventType @map("event_type")
+  minute            Int            @default(0)
+  stoppageMinute    Int            @default(0) @map("stoppage_minute")
+  period            String         @default("FIRST_HALF") @db.VarChar(32)
+  notes             String?        @db.VarChar(255)
+  isUndone          Boolean        @default(false) @map("is_undone")
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  match           Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team            Team?   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  player          Player? @relation("PrimaryPlayer", fields: [playerId], references: [id], onDelete: SetNull)
+  secondaryPlayer Player? @relation("SecondaryPlayer", fields: [secondaryPlayerId], references: [id], onDelete: SetNull)
+
+  @@index([matchId, isUndone, createdAt])
+  @@index([matchId, eventType])
+  @@map("match_events")
+}
+
+model PenaltyShootoutKick {
+  id          Int               @id @default(autoincrement())
+  matchId     Int               @map("match_id")
+  teamId      Int               @map("team_id")
+  playerId    Int?              @map("player_id")
+  roundNumber Int               @map("round_number")
+  kickOrder   Int               @map("kick_order")
+  result      PenaltyKickResult
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  match  Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team   Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player Player? @relation(fields: [playerId], references: [id], onDelete: SetNull)
+
+  @@index([matchId, kickOrder])
+  @@index([matchId, teamId, roundNumber])
+  @@map("penalty_shootout_kicks")
+}
+
+model AdminUser {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique @db.VarChar(64)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  displayName  String   @default("Broadcast Admin") @map("display_name") @db.VarChar(120)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("admin_users")
+}
+
+model ControlShareLink {
+  id         Int       @id @default(autoincrement())
+  token      String    @unique @db.VarChar(96)
+  label      String    @default("Score Controller") @db.VarChar(120)
+  matchId    Int?      @map("match_id")
+  isEnabled  Boolean   @default(true) @map("is_enabled")
+  expiresAt  DateTime? @map("expires_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  match Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+
+  @@index([isEnabled])
+  @@map("control_share_links")
+}
