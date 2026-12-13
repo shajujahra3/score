@@ -59,11 +59,16 @@ export async function PATCH(request: Request) {
       username: updated.username,
     });
 
+    const isHttps =
+      process.env.COOKIE_SECURE === "true" ||
+      request.headers.get("x-forwarded-proto") === "https" ||
+      request.url.startsWith("https://");
+
     const response = NextResponse.json({ user: updated });
     response.cookies.set(ADMIN_SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });

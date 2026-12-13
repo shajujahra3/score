@@ -43,10 +43,15 @@ export async function POST(request: Request) {
       },
     });
 
+    const isHttps =
+      process.env.COOKIE_SECURE === "true" ||
+      request.headers.get("x-forwarded-proto") === "https" ||
+      request.url.startsWith("https://");
+
     response.cookies.set(ADMIN_SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
