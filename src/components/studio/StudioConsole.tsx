@@ -34,6 +34,9 @@ import { QuickScorePanel } from "./QuickScorePanel";
 import { PlayerFinder } from "./PlayerFinder";
 import { SubstitutionPanel } from "./SubstitutionPanel";
 import { PenaltyPanel } from "./PenaltyPanel";
+import { CricketStudioPanel } from "./sports/CricketStudioPanel";
+import { SetBasedStudioPanel } from "./sports/SetBasedStudioPanel";
+import { BasketballStudioPanel } from "./sports/BasketballStudioPanel";
 import { EventLogPanel } from "./EventLogPanel";
 import { CustomBannersPanel } from "./CustomBannersPanel";
 import { HotkeySettingsModal } from "./HotkeySettingsModal";
@@ -329,6 +332,14 @@ export function StudioConsole({
     await mutate(`/api/matches/${match.id}/undo`, "POST");
     showToast("Undid last match event.");
   }, [match, mutate, showToast]);
+
+  const handleSportAction = useCallback(
+    async (action: Record<string, unknown>) => {
+      if (!match) return;
+      await mutate(`/api/matches/${match.id}/sport-action`, "POST", action);
+    },
+    [match, mutate]
+  );
 
   const handleUpdateEvent = useCallback(
     async (
@@ -871,7 +882,52 @@ export function StudioConsole({
         </div>
       )}
 
-      {/* Main 3-Column Operator Workspace */}
+      {/* Main Operator Workspace (Sport-Aware Dispatch) */}
+      {match.sportSlug !== "soccer" ? (
+        <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-4 items-start">
+          <div className="space-y-4">
+            {match.sportSlug === "cricket" ? (
+              <CricketStudioPanel
+                match={match}
+                busy={busy}
+                onSportAction={handleSportAction}
+                onUndo={handleUndoLast}
+              />
+            ) : match.sportSlug === "basketball" ? (
+              <BasketballStudioPanel
+                match={match}
+                busy={busy}
+                serverTimeOffsetMs={serverTimeOffsetMs}
+                onSportAction={handleSportAction}
+                onUndo={handleUndoLast}
+              />
+            ) : (
+              <SetBasedStudioPanel
+                match={match}
+                busy={busy}
+                onSportAction={handleSportAction}
+                onUndo={handleUndoLast}
+              />
+            )}
+
+            <CustomBannersPanel
+              match={match}
+              busy={busy}
+              onTriggerCustomBanner={handleTriggerCustomBanner}
+              onTriggerSponsorBanner={handleTriggerSponsorBanner}
+              onHideBanner={() => handleOverlayAction({ clearBanner: true })}
+            />
+          </div>
+
+          <EventLogPanel
+            match={match}
+            busy={busy}
+            onUndoLast={handleUndoLast}
+            onUpdateEvent={handleUpdateEvent}
+            onDeleteEvent={handleDeleteEvent}
+          />
+        </div>
+      ) : (
       <div className="grid grid-cols-1 xl:grid-cols-[330px_1fr_340px] gap-4 items-start">
         {/* Column 1: Clock & Broadcast Slates */}
         <ClockPanel
@@ -939,6 +995,7 @@ export function StudioConsole({
           onDeleteEvent={handleDeleteEvent}
         />
       </div>
+      )}
 
       <HotkeySettingsModal
         open={hotkeysModalOpen}

@@ -24,6 +24,9 @@ import {
   BrandingLogosLayer,
 } from "./BrandingOverlays";
 import { CustomSceneRenderer } from "./CustomSceneRenderer";
+import { CricketScorebug } from "./sports/CricketScorebug";
+import { SetScorebug } from "./sports/SetScorebug";
+import { BasketballScorebug } from "./sports/BasketballScorebug";
 
 interface BroadcastCanvasProps {
   match: HydratedMatch;
@@ -411,7 +414,7 @@ export function BroadcastCanvas({
         {/* Channel Watermark & Tournament Corner Logo */}
         <BrandingLogosLayer layout={layout} />
 
-        {/* Scorebug (Custom Layer Design OR Built-in Broadcast Scorebug) */}
+        {/* Scorebug (Custom Layer Design OR Built-in Sport-Aware Broadcast Scorebug) */}
         {useCustomScorebug ? (
           <CustomSceneRenderer
             sceneId="scorebug"
@@ -421,7 +424,21 @@ export function BroadcastCanvas({
             clock={clock}
             layout={layout}
             activeSponsor={cornerSponsor}
+            serverTimeOffsetMs={serverTimeOffsetMs}
             zClassName="z-20"
+          />
+        ) : scorebugVisible && match.sportSlug === "cricket" ? (
+          <CricketScorebug match={match} layout={layout} />
+        ) : scorebugVisible &&
+          (match.sportSlug === "padel" ||
+            match.sportSlug === "badminton" ||
+            match.sportSlug === "volleyball") ? (
+          <SetScorebug match={match} layout={layout} />
+        ) : scorebugVisible && match.sportSlug === "basketball" ? (
+          <BasketballScorebug
+            match={match}
+            layout={layout}
+            serverTimeOffsetMs={serverTimeOffsetMs}
           />
         ) : (
           <Scorebug

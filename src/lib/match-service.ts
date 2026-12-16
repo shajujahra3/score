@@ -58,6 +58,7 @@ export async function getHydratedMatch(matchId: number): Promise<HydratedMatch |
     sportId: match.sportId,
     sportSlug: match.sport.slug,
     sportName: match.sport.name,
+    ownerId: match.ownerId,
     templateId: match.templateId,
     title: match.title,
     venue: match.venue,
@@ -76,6 +77,10 @@ export async function getHydratedMatch(matchId: number): Promise<HydratedMatch |
     clockRunning: match.clockRunning,
     clockStartedAt: match.clockStartedAt ? match.clockStartedAt.toISOString() : null,
     overlayState: normalizeOverlayState(match.activeOverlayBannerJson),
+    sportState:
+      match.sportStateJson && typeof match.sportStateJson === "object"
+        ? (match.sportStateJson as Record<string, unknown>)
+        : null,
     homeTeam: {
       id: match.homeTeam.id,
       sportId: match.homeTeam.sportId,
@@ -226,6 +231,29 @@ export async function getLiveMatchId(): Promise<number | null> {
   if (live) return live.id;
 
   const latest = await prisma.match.findFirst({
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  return latest?.id ?? null;
+}
+
+export async function getUserLiveMatchId(userId: number): Promise<number | null> {
+  const whereOwnerOrController = {
+    OR: [
+      { ownerId: userId },
+      { controllers: { some: { userId } } },
+    ],
+  };
+
+  const live = await prisma.match.findFirst({
+    where: { status: "LIVE", ...whereOwnerOrController },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  if (live) return live.id;
+
+  const latest = await prisma.match.findFirst({
+    where: whereOwnerOrController,
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     select: { id: true },
   });

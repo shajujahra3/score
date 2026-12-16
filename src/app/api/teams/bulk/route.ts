@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser, isSportAllowed } from "@/lib/auth";
 import { ensureSport, formatApiError } from "@/lib/ensure-sport";
 
 const bulkPlayerSchema = z.object({
@@ -32,8 +33,20 @@ const bulkRequestSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { sportSlug, teams } = bulkRequestSchema.parse(body);
+
+    if (!isSportAllowed(user, sportSlug)) {
+      return NextResponse.json(
+        { error: `Your account does not have access to sport "${sportSlug}".` },
+        { status: 403 }
+      );
+    }
 
     const sport = await ensureSport(sportSlug);
 
@@ -43,6 +56,7 @@ export async function POST(request: Request) {
         const created = await tx.team.create({
           data: {
             sportId: sport.id,
+            ownerId: user.id,
             name: item.name,
             shortName: item.shortName,
             logoUrl: item.logoUrl ?? null,
@@ -60,6 +74,7 @@ export async function POST(request: Request) {
             },
           },
           include: {
+            sport: { select: { id: true, slug: true, name: true } },
             players: { orderBy: { jerseyNumber: "asc" } },
           },
         });

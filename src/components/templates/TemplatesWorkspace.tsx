@@ -34,6 +34,7 @@ import {
 } from "@/lib/types";
 import { BroadcastCanvas } from "@/components/overlay/BroadcastCanvas";
 import { CustomSceneDesigner } from "./CustomSceneDesigner";
+import { SPORT_CATALOG } from "@/sports/registry";
 
 const PRESET_DEFAULTS: Record<ThemePresetType, Partial<TemplateLayout>> = {
   FIFA_MODERN: {
@@ -258,12 +259,13 @@ const QUICK_COLOR_PALETTES: Array<{
 ];
 
 function buildPreviewMatch(
+  sportSlug: string,
   sponsors: SponsorDTO[],
   lineupMode: LineupOverlayMode,
   statusSlate: StatusSlateMode,
   showPenalties: boolean
 ): HydratedMatch {
-  return {
+  const baseSoccer: HydratedMatch = {
     id: 0,
     sportId: 1,
     sportSlug: "soccer",
@@ -559,6 +561,236 @@ function buildPreviewMatch(
     awayRedCards: 1,
     serverTime: new Date().toISOString(),
   };
+
+  if (sportSlug === "cricket") {
+    return {
+      ...baseSoccer,
+      sportSlug: "cricket",
+      sportName: "Cricket",
+      title: "T20 CHAMPIONSHIP · LIVE PREVIEW",
+      venue: "Wankhede Broadcast Arena",
+      homeScore: 148,
+      awayScore: 164,
+      homeTeam: {
+        ...baseSoccer.homeTeam,
+        name: "Mumbai Strikers",
+        shortName: "MUM",
+        primaryColor: "#1D4ED8",
+        secondaryColor: "#F59E0B",
+      },
+      awayTeam: {
+        ...baseSoccer.awayTeam,
+        name: "Lahore Falcons",
+        shortName: "LHR",
+        primaryColor: "#047857",
+        secondaryColor: "#10B981",
+      },
+      sportState: {
+        oversPerInnings: 20,
+        innings: 2,
+        battingSide: "home",
+        runs: 148,
+        wickets: 4,
+        legalBalls: 99, // 16.3 overs
+        target: 165,
+        firstInningsSummary: { side: "away", runs: 164, wickets: 7, legalBalls: 120 },
+        striker: { name: "R. Sharma", runs: 64, balls: 41, fours: 6, sixes: 3 },
+        nonStriker: { name: "S. Yadav", runs: 28, balls: 17, fours: 3, sixes: 1 },
+        bowler: { name: "S. Afridi", legalBalls: 21, runs: 24, wickets: 2, maidens: 0 },
+        currentOverBalls: ["1", "4", "W", "0", "6"],
+        partnershipRuns: 42,
+        partnershipBalls: 26,
+        extras: { wd: 4, nb: 1, b: 2, lb: 1 },
+        freeHit: false,
+      },
+    };
+  }
+
+  if (sportSlug === "padel") {
+    return {
+      ...baseSoccer,
+      sportSlug: "padel",
+      sportName: "Padel",
+      title: "PREMIER PADEL · CENTER COURT",
+      venue: "Center Court 1",
+      homeScore: 1,
+      awayScore: 1,
+      homeTeam: {
+        ...baseSoccer.homeTeam,
+        name: "Coello / Tapia",
+        shortName: "C/T",
+        primaryColor: "#0284C7",
+        secondaryColor: "#38BDF8",
+      },
+      awayTeam: {
+        ...baseSoccer.awayTeam,
+        name: "Galan / Chingotto",
+        shortName: "G/C",
+        primaryColor: "#DC2626",
+        secondaryColor: "#F97316",
+      },
+      sportState: {
+        bestOfSets: 3,
+        goldenPoint: true,
+        setsHome: 1,
+        setsAway: 1,
+        gamesHome: 5,
+        gamesAway: 4,
+        pointsHome: 3, // 40
+        pointsAway: 3, // 40 -> GOLDEN POINT!
+        inTiebreak: false,
+        tiebreakTarget: 7,
+        server: "home",
+        setHistory: [
+          { home: 6, away: 4 },
+          { home: 3, away: 6 },
+        ],
+        homePairLabel: "Coello / Tapia",
+        awayPairLabel: "Galan / Chingotto",
+        winner: null,
+      },
+    };
+  }
+
+  if (sportSlug === "badminton") {
+    return {
+      ...baseSoccer,
+      sportSlug: "badminton",
+      sportName: "Badminton",
+      title: "BWF SUPER 1000 · COURT 1",
+      venue: "Main Arena Court 1",
+      homeScore: 1,
+      awayScore: 1,
+      homeTeam: {
+        ...baseSoccer.homeTeam,
+        name: "Viktor Axelsen",
+        shortName: "AXE",
+        primaryColor: "#B91C1C",
+        secondaryColor: "#F87171",
+      },
+      awayTeam: {
+        ...baseSoccer.awayTeam,
+        name: "Shi Yuqi",
+        shortName: "SHI",
+        primaryColor: "#D97706",
+        secondaryColor: "#FBBF24",
+      },
+      sportState: {
+        bestOfSets: 3,
+        pointsToWin: 21,
+        maxCap: 30,
+        setsHome: 1,
+        setsAway: 1,
+        pointsHome: 20,
+        pointsAway: 18,
+        server: "home",
+        setHistory: [
+          { home: 21, away: 17 },
+          { home: 18, away: 21 },
+        ],
+        winner: null,
+      },
+    };
+  }
+
+  if (sportSlug === "volleyball") {
+    return {
+      ...baseSoccer,
+      sportSlug: "volleyball",
+      sportName: "Volleyball",
+      title: "CHAMPIONS VOLLEYBALL · FINAL",
+      venue: "PalaPanini Arena",
+      homeScore: 2,
+      awayScore: 1,
+      homeTeam: {
+        ...baseSoccer.homeTeam,
+        name: "Modena Volley",
+        shortName: "MOD",
+        primaryColor: "#EAB308",
+        secondaryColor: "#1D4ED8",
+      },
+      awayTeam: {
+        ...baseSoccer.awayTeam,
+        name: "Perugia Block",
+        shortName: "PER",
+        primaryColor: "#7C3AED",
+        secondaryColor: "#A855F7",
+      },
+      sportState: {
+        bestOfSets: 5,
+        regularSetPoints: 25,
+        decidingSetPoints: 15,
+        setsHome: 2,
+        setsAway: 1,
+        pointsHome: 24,
+        pointsAway: 22,
+        server: "home",
+        timeoutsHome: 1,
+        timeoutsAway: 2,
+        maxTimeoutsPerSet: 2,
+        setHistory: [
+          { home: 25, away: 21 },
+          { home: 23, away: 25 },
+          { home: 25, away: 19 },
+        ],
+        winner: null,
+      },
+    };
+  }
+
+  if (sportSlug === "basketball") {
+    return {
+      ...baseSoccer,
+      sportSlug: "basketball",
+      sportName: "Basketball",
+      title: "ARENA BASKETBALL FINALS · GAME 7",
+      venue: "Crypto Broadcast Arena",
+      homeScore: 98,
+      awayScore: 96,
+      homeTeam: {
+        ...baseSoccer.homeTeam,
+        name: "LA Gold",
+        shortName: "LAL",
+        primaryColor: "#7E22CE",
+        secondaryColor: "#FACC15",
+      },
+      awayTeam: {
+        ...baseSoccer.awayTeam,
+        name: "Boston Greens",
+        shortName: "BOS",
+        primaryColor: "#15803D",
+        secondaryColor: "#22C55E",
+      },
+      sportState: {
+        quarterDurationSec: 600,
+        overtimeDurationSec: 300,
+        shotClockSec: 24,
+        quarter: 4,
+        isOvertime: false,
+        gameClockTenths: 425, // 00:42.5
+        gameClockRunning: false,
+        gameClockStartedAt: null,
+        shotClockTenths: 140, // 14
+        shotClockRunning: false,
+        shotClockStartedAt: null,
+        foulsHome: 5,
+        foulsAway: 3,
+        bonusThreshold: 5,
+        timeoutsHome: 2,
+        timeoutsAway: 3,
+        maxTimeouts: 5,
+        possession: "home",
+        quarterScores: [
+          { q: "Q1", home: 26, away: 24 },
+          { q: "Q2", home: 24, away: 25 },
+          { q: "Q3", home: 25, away: 23 },
+          { q: "Q4", home: 23, away: 24 },
+        ],
+      },
+    };
+  }
+
+  return baseSoccer;
 }
 
 export function TemplatesWorkspace() {
@@ -577,6 +809,7 @@ export function TemplatesWorkspace() {
   const [isDefault, setIsDefault] = useState(false);
 
   // Live Preview test states
+  const [previewSport, setPreviewSport] = useState<string>("soccer");
   const [previewBanner, setPreviewBanner] = useState<ActiveBanner | null>(null);
   const [previewLineup, setPreviewLineup] = useState<LineupOverlayMode>("NONE");
   const [previewSlate, setPreviewSlate] = useState<StatusSlateMode>("NONE");
@@ -616,6 +849,7 @@ export function TemplatesWorkspace() {
         setThemePreset(first.themePreset);
         setLayout(normalizeTemplateLayout(first.layoutJson));
         setIsDefault(first.isDefault);
+        if (first.sport?.slug) setPreviewSport(first.sport.slug);
       }
     } catch {
       setStatusMsg("Unable to load templates/sponsors. Ensure MySQL is running.");
@@ -632,6 +866,7 @@ export function TemplatesWorkspace() {
     setThemePreset(tpl.themePreset);
     setLayout(normalizeTemplateLayout(tpl.layoutJson));
     setIsDefault(tpl.isDefault);
+    if (tpl.sport?.slug) setPreviewSport(tpl.sport.slug);
   };
 
   const applyPreset = (preset: ThemePresetType) => {
@@ -678,6 +913,7 @@ export function TemplatesWorkspace() {
     setBusy(true);
     try {
       const payload = {
+        sportSlug: previewSport,
         name: name.trim() || "Custom Template",
         themePreset,
         layoutJson: layout,
@@ -693,7 +929,7 @@ export function TemplatesWorkspace() {
           : await fetch("/api/templates", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ...payload, sportSlug: "soccer" }),
+              body: JSON.stringify(payload),
             });
 
       if (!res.ok) {
@@ -938,8 +1174,14 @@ export function TemplatesWorkspace() {
 
   const previewMatch = useMemo(
     () =>
-      buildPreviewMatch(sponsors, previewLineup, previewSlate, previewPenalties),
-    [sponsors, previewLineup, previewSlate, previewPenalties]
+      buildPreviewMatch(
+        previewSport,
+        sponsors,
+        previewLineup,
+        previewSlate,
+        previewPenalties
+      ),
+    [previewSport, sponsors, previewLineup, previewSlate, previewPenalties]
   );
 
   return (
@@ -1034,23 +1276,31 @@ export function TemplatesWorkspace() {
               <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
                 Editing Template:
               </span>
-              {templates.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => selectTemplate(tpl)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
-                    selectedId === tpl.id
-                      ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
-                      : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {tpl.isDefault && (
-                    <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-                  )}
-                  <span>{tpl.name}</span>
-                </button>
-              ))}
+              {templates.map((tpl) => {
+                const spTag =
+                  SPORT_CATALOG.find((s) => s.slug === tpl.sport?.slug)?.shortLabel ||
+                  "ALL";
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => selectTemplate(tpl)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                      selectedId === tpl.id
+                        ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
+                        : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {tpl.isDefault && (
+                      <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                    )}
+                    <span>{tpl.name}</span>
+                    <span className="px-1 py-0.5 rounded bg-slate-800 text-[9px] font-black uppercase text-amber-300">
+                      {spTag}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <input
               type="text"
@@ -1065,12 +1315,36 @@ export function TemplatesWorkspace() {
           <CustomSceneDesigner
             layout={layout}
             match={previewMatch}
+            sportSlug={previewSport}
+            onChangeSportSlug={setPreviewSport}
             onChangeLayout={setLayout}
             onUploadAsset={uploadAsset}
           />
         </div>
       ) : (
       /* Split Screen */
+      <div className="space-y-4">
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-black uppercase tracking-widest text-amber-300">
+          Target Sport &amp; Live Preview:
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {SPORT_CATALOG.map((sp) => (
+            <button
+              key={sp.slug}
+              type="button"
+              onClick={() => setPreviewSport(sp.slug)}
+              className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                previewSport === sp.slug
+                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                  : "bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-800"
+              }`}
+            >
+              {sp.name}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-1 xl:grid-cols-[440px_1fr] gap-5 items-start">
         {/* Left Controls Sidebar */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/85 overflow-hidden flex flex-col max-h-[860px]">
@@ -2288,6 +2562,7 @@ export function TemplatesWorkspace() {
             </div>
           </div>
         </div>
+      </div>
       </div>
       )}
     </div>

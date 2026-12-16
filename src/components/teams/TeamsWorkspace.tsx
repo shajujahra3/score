@@ -15,9 +15,11 @@ import {
   Users,
 } from "lucide-react";
 import type { PlayerDTO, TeamDTO, TemplateDTO } from "@/lib/types";
+import { SPORT_CATALOG } from "@/sports/registry";
 import { TeamEditorModal } from "./TeamEditorModal";
 
 interface TeamWithPlayers extends TeamDTO {
+  sport?: { id: number; slug: string; name: string };
   players: PlayerDTO[];
 }
 
@@ -189,7 +191,8 @@ export function TeamsWorkspace() {
   const [parsedPreview, setParsedPreview] = useState<DraftTeam[]>([]);
   const [parseError, setParseError] = useState<string | null>(null);
 
-  // Match creator state
+  // Match creator & sport selector state
+  const [selectedSport, setSelectedSport] = useState<string>("soccer");
   const [homeTeamId, setHomeTeamId] = useState<string>("");
   const [awayTeamId, setAwayTeamId] = useState<string>("");
   const [matchTitle, setMatchTitle] = useState("League Matchday Live");
@@ -205,9 +208,13 @@ export function TeamsWorkspace() {
     setLoading(true);
     try {
       const [tRes, tplRes, mRes] = await Promise.all([
-        fetch("/api/teams", { cache: "no-store" }),
+        fetch(`/api/teams?sport=${encodeURIComponent(selectedSport)}`, {
+          cache: "no-store",
+        }),
         fetch("/api/templates", { cache: "no-store" }),
-        fetch("/api/matches", { cache: "no-store" }),
+        fetch(`/api/matches?sport=${encodeURIComponent(selectedSport)}`, {
+          cache: "no-store",
+        }),
       ]);
       const tData = await tRes.json();
       const tplData = await tplRes.json();
@@ -226,11 +233,18 @@ export function TeamsWorkspace() {
       setTemplates(loadedTemplates);
       setMatchesList(loadedMatches);
 
-      if (loadedTeams.length >= 2 && !homeTeamId && !awayTeamId) {
-        setHomeTeamId(String(loadedTeams[0].id));
-        setAwayTeamId(String(loadedTeams[1].id));
-        setHomeStarterIds(loadedTeams[0].players.slice(0, 11).map((p) => p.id));
-        setAwayStarterIds(loadedTeams[1].players.slice(0, 11).map((p) => p.id));
+      if (loadedTeams.length >= 2) {
+        const hasHome = loadedTeams.some((t) => String(t.id) === homeTeamId);
+        const hasAway = loadedTeams.some((t) => String(t.id) === awayTeamId);
+        if (!hasHome || !hasAway) {
+          setHomeTeamId(String(loadedTeams[0].id));
+          setAwayTeamId(String(loadedTeams[1].id));
+          setHomeStarterIds(loadedTeams[0].players.slice(0, 11).map((p) => p.id));
+          setAwayStarterIds(loadedTeams[1].players.slice(0, 11).map((p) => p.id));
+        }
+      } else {
+        setHomeTeamId(loadedTeams[0] ? String(loadedTeams[0].id) : "");
+        setAwayTeamId("");
       }
       if (loadedTemplates.length > 0 && !templateId) {
         const def = loadedTemplates.find((t) => t.isDefault) ?? loadedTemplates[0];
@@ -241,7 +255,7 @@ export function TeamsWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [homeTeamId, awayTeamId, templateId]);
+  }, [selectedSport, homeTeamId, awayTeamId, templateId]);
 
   useEffect(() => {
     loadData();
@@ -405,7 +419,7 @@ export function TeamsWorkspace() {
       const res = await fetch("/api/teams/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sportSlug: "soccer", teams: cleaned }),
+        body: JSON.stringify({ sportSlug: selectedSport, teams: cleaned }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -438,8 +452,8 @@ export function TeamsWorkspace() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sportSlug: "soccer",
-          title: matchTitle.trim() || "Live Soccer Match",
+          sportSlug: selectedSport,
+          title: matchTitle.trim() || `Live ${selectedSport} Match`,
           venue: matchVenue.trim() || null,
           homeTeamId: Number(homeTeamId),
           awayTeamId: Number(awayTeamId),
@@ -514,6 +528,27 @@ export function TeamsWorkspace() {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Sport Switcher Bar */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-900/70 border border-slate-800 p-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">
+          Sport:
+        </span>
+        {SPORT_CATALOG.map((sp) => (
+          <button
+            key={sp.slug}
+            type="button"
+            onClick={() => setSelectedSport(sp.slug)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+              selectedSport === sp.slug
+                ? "bg-sky-500 text-slate-950"
+                : "bg-slate-950 text-slate-300 border border-slate-800 hover:text-white"
+            }`}
+          >
+            {sp.name}
+          </button>
+        ))}
       </div>
 
       {message && (

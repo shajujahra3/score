@@ -1,21 +1,21 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { getAdminSession } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ authenticated: false, user: null });
-  }
-
-  const user = await prisma.adminUser.findUnique({
-    where: { id: session.uid },
-    select: { id: true, username: true, displayName: true },
-  });
-
+  const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({ authenticated: false, user: null });
   }
 
-  return NextResponse.json({ authenticated: true, user });
+  return NextResponse.json({
+    authenticated: true,
+    user: {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      role: user.role,
+      allowedSports: user.allowedSports,
+      maxLiveGames: user.maxLiveGames,
+    },
+  });
 }

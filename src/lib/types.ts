@@ -36,7 +36,8 @@ export type MatchEventTypeValue =
   | "SUBSTITUTION"
   | "PERIOD_START"
   | "PERIOD_END"
-  | "SCORE_OVERRIDE";
+  | "SCORE_OVERRIDE"
+  | "SPORT_ACTION";
 
 export type PenaltyKickResultType = "SCORED" | "MISSED" | "SAVED";
 
@@ -423,6 +424,7 @@ export interface SponsorDTO {
 export interface TemplateDTO {
   id: number;
   sportId: number;
+  sport?: { id: number; slug: string; name: string };
   name: string;
   themePreset: ThemePresetType;
   layoutJson: TemplateLayout;
@@ -434,6 +436,7 @@ export interface HydratedMatch {
   sportId: number;
   sportSlug: string;
   sportName: string;
+  ownerId?: number | null;
   templateId: number | null;
   title: string;
   venue: string | null;
@@ -452,6 +455,7 @@ export interface HydratedMatch {
   clockRunning: boolean;
   clockStartedAt: string | null;
   overlayState: MatchOverlayState;
+  sportState?: Record<string, unknown> | null;
   homeTeam: TeamDTO;
   awayTeam: TeamDTO;
   template: TemplateDTO | null;

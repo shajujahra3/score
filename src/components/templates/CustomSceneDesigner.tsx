@@ -26,11 +26,11 @@ import type {
   TemplateLayout,
 } from "@/lib/types";
 import {
-  CUSTOM_SCENE_META,
   LOGO_BINDING_OPTIONS,
   TEXT_BINDING_OPTIONS,
   WIDGET_BINDING_OPTIONS,
-  createStarterBlueprint,
+  createSportStarterBlueprint,
+  getSceneMetaForSport,
   makeLayerId,
   type CustomLayer,
   type CustomSceneConfig,
@@ -40,12 +40,15 @@ import {
   type TextBindingKey,
   type WidgetBindingKey,
 } from "@/lib/custom-layers";
+import { SPORT_CATALOG } from "@/sports/registry";
 import type { FormattedMatchTime } from "@/sports/types";
 import { CustomLayerView } from "@/components/overlay/CustomSceneRenderer";
 
 interface CustomSceneDesignerProps {
   layout: TemplateLayout;
   match: HydratedMatch;
+  sportSlug?: string;
+  onChangeSportSlug?: (slug: string) => void;
   onChangeLayout: (next: TemplateLayout) => void;
   onUploadAsset: (
     file: File,
@@ -63,7 +66,10 @@ const PREVIEW_CLOCK: FormattedMatchTime = {
   eventMinuteLabel: "67'",
 };
 
-function buildSampleBannerForScene(sceneId: CustomSceneId): ActiveBanner | null {
+function buildSampleBannerForScene(
+  sceneId: CustomSceneId,
+  sportSlug: string
+): ActiveBanner | null {
   if (sceneId === "goal") {
     return {
       type: "GOAL",
@@ -121,6 +127,71 @@ function buildSampleBannerForScene(sceneId: CustomSceneId): ActiveBanner | null 
     };
   }
   if (sceneId === "custom") {
+    if (sportSlug === "cricket") {
+      return {
+        type: "CUSTOM",
+        id: "designer-cricket-six",
+        badge: "MAXIMUM · SIX!",
+        title: "R. Sharma — 64* (41)",
+        subtitle: "MUM 148/4 (16.3 ov) · CRR 8.97",
+        accentColor: "#FACC15",
+        pinned: true,
+        triggeredAt: new Date().toISOString(),
+        durationMs: 0,
+      };
+    }
+    if (sportSlug === "padel") {
+      return {
+        type: "CUSTOM",
+        id: "designer-padel-gp",
+        badge: "GOLDEN POINT!",
+        title: "Coello / Tapia — 40-40",
+        subtitle: "Deciding Point · Set 3 · Center Court",
+        accentColor: "#FACC15",
+        pinned: true,
+        triggeredAt: new Date().toISOString(),
+        durationMs: 0,
+      };
+    }
+    if (sportSlug === "badminton") {
+      return {
+        type: "CUSTOM",
+        id: "designer-badmin-mp",
+        badge: "MATCH POINT",
+        title: "Viktor Axelsen (20 - 18)",
+        subtitle: "Game 3 · BWF Super 1000 Court 1",
+        accentColor: "#38BDF8",
+        pinned: true,
+        triggeredAt: new Date().toISOString(),
+        durationMs: 0,
+      };
+    }
+    if (sportSlug === "volleyball") {
+      return {
+        type: "CUSTOM",
+        id: "designer-volley-to",
+        badge: "SET POINT · SET 4",
+        title: "Modena Volley (24 - 22)",
+        subtitle: "Sets 2 - 1 · Timeouts Remaining: 1",
+        accentColor: "#F59E0B",
+        pinned: true,
+        triggeredAt: new Date().toISOString(),
+        durationMs: 0,
+      };
+    }
+    if (sportSlug === "basketball") {
+      return {
+        type: "CUSTOM",
+        id: "designer-bball-3pt",
+        badge: "3-POINTER!",
+        title: "#23 LeBron James · LA Gold",
+        subtitle: "Q4 · 00:42.5 · LAL 98 - 96 BOS",
+        accentColor: "#F97316",
+        pinned: true,
+        triggeredAt: new Date().toISOString(),
+        durationMs: 0,
+      };
+    }
     return {
       type: "CUSTOM",
       id: "designer-custom",
@@ -140,7 +211,7 @@ function buildSampleBannerForScene(sceneId: CustomSceneId): ActiveBanner | null 
       sponsorName: "Apex Sports Broadcast",
       logoUrl: "/uploads/sponsors/default-sponsor-2.svg",
       badge: "OFFICIAL PARTNER",
-      tagline: "Powering Live Championship Football",
+      tagline: "Powering Live Multi-Sport Championship Broadcasts",
       bannerMode: "CARD",
       pinned: true,
       triggeredAt: new Date().toISOString(),
@@ -155,9 +226,12 @@ type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 export function CustomSceneDesigner({
   layout,
   match,
+  sportSlug: sportSlugProp,
+  onChangeSportSlug,
   onChangeLayout,
   onUploadAsset,
 }: CustomSceneDesignerProps) {
+  const activeSport = sportSlugProp || match.sportSlug || "soccer";
   const [sceneId, setSceneId] = useState<CustomSceneId>("scorebug");
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
   const [snapToGrid, setSnapToGrid] = useState(true);
@@ -166,6 +240,19 @@ export function CustomSceneDesigner({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageScale, setStageScale] = useState(0.5);
+
+  const sceneMetaList = useMemo(
+    () => getSceneMetaForSport(activeSport),
+    [activeSport]
+  );
+
+  // If switching sports hides a Football-only scene (e.g., penalties), jump back to scorebug
+  useEffect(() => {
+    if (!sceneMetaList.some((m) => m.id === sceneId)) {
+      setSceneId("scorebug");
+      setSelectedLayerId(null);
+    }
+  }, [sceneMetaList, sceneId]);
 
   const sceneConfig: CustomSceneConfig = useMemo(() => {
     const existing = layout.customScenes?.[sceneId];
@@ -180,9 +267,42 @@ export function CustomSceneDesigner({
   );
 
   const sampleBanner = useMemo(
-    () => buildSampleBannerForScene(sceneId),
-    [sceneId]
+    () => buildSampleBannerForScene(sceneId, activeSport),
+    [sceneId, activeSport]
   );
+
+  // Prioritize active sport's bindings first in Inspector dropdowns
+  const sortedTextBindings = useMemo(() => {
+    const matchGroup = (group: string) => {
+      if (activeSport === "cricket") return group === "Cricket";
+      if (activeSport === "basketball") return group === "Basketball";
+      if (
+        activeSport === "padel" ||
+        activeSport === "badminton" ||
+        activeSport === "volleyball"
+      ) {
+        return group === "Padel / Badminton / Volleyball";
+      }
+      return group === "Scorebug" || group === "Penalties";
+    };
+    return [...TEXT_BINDING_OPTIONS].sort((a, b) => {
+      const aScore = matchGroup(a.group) ? 0 : a.group === "Event / Lower-Third" || a.group === "Match Info" ? 1 : 2;
+      const bScore = matchGroup(b.group) ? 0 : b.group === "Event / Lower-Third" || b.group === "Match Info" ? 1 : 2;
+      return aScore - bScore;
+    });
+  }, [activeSport]);
+
+  const sortedWidgetBindings = useMemo(() => {
+    const isSet =
+      activeSport === "padel" ||
+      activeSport === "badminton" ||
+      activeSport === "volleyball";
+    return [...WIDGET_BINDING_OPTIONS].sort((a, b) => {
+      const aMatch = a.sport === activeSport || (isSet && a.sport === "set") ? 0 : 1;
+      const bMatch = b.sport === activeSport || (isSet && b.sport === "set") ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [activeSport]);
 
   // Measure rendered 16:9 canvas container so 1920x1080 scales accurately
   useEffect(() => {
@@ -518,32 +638,170 @@ export function CustomSceneDesigner({
     });
   };
 
-  const quickAddWidget = (name: string, binding: WidgetBindingKey) => {
+  const quickAddWidget = (
+    name: string,
+    binding: WidgetBindingKey,
+    dims?: { x?: number; y?: number; width?: number; height?: number }
+  ) => {
     addLayer({
       name,
       type: "widget",
       binding,
-      x: 520,
-      y: 860,
-      width: 420,
-      height: 44,
+      x: dims?.x ?? 520,
+      y: dims?.y ?? 860,
+      width: dims?.width ?? 360,
+      height: dims?.height ?? 40,
     });
   };
 
   const layersTopDown = [...layers].sort((a, b) => b.zIndex - a.zIndex);
   const layersBottomUp = [...layers].sort((a, b) => a.zIndex - b.zIndex);
 
-  const activeSceneMeta = CUSTOM_SCENE_META.find((m) => m.id === sceneId)!;
+  const activeSceneMeta =
+    sceneMetaList.find((m) => m.id === sceneId) ?? sceneMetaList[0];
+
+  const activeSportMeta =
+    SPORT_CATALOG.find((s) => s.slug === activeSport) ?? SPORT_CATALOG[0];
+
+  // Sport-tailored 1-click Live Broadcast Data & Widget chips
+  const quickLayerChips: Array<[string, () => void, boolean?]> = useMemo(() => {
+    const commonEnd: Array<[string, () => void, boolean?]> = [
+      ["Team A Name", () => quickAddText("Team A Name", "home_name", { width: 280, height: 52, fontSize: 32, textAlign: "left" })],
+      ["Team A Short", () => quickAddText("Team A Short", "home_short", { width: 110, height: 52, fontSize: 32 })],
+      ["Team A Logo", () => quickAddLogo("Team A Logo", "home_logo")],
+      ["Team B Name", () => quickAddText("Team B Name", "away_name", { width: 280, height: 52, fontSize: 32, textAlign: "right" })],
+      ["Team B Short", () => quickAddText("Team B Short", "away_short", { width: 110, height: 52, fontSize: 32 })],
+      ["Team B Logo", () => quickAddLogo("Team B Logo", "away_logo")],
+      ["Event Badge", () => quickAddText("Event Badge", "event_badge", { width: 240, height: 40, fontSize: 22, color: "#090D16", bgColor: "#FACC15" })],
+      ["Event Title", () => quickAddText("Event Title", "event_title", { width: 640, height: 54, fontSize: 40, textAlign: "left" })],
+      ["Event Sub", () => quickAddText("Event Subtitle", "event_subtitle", { width: 640, height: 38, fontSize: 22, color: "#CBD5E1", textAlign: "left", hideWhenEmpty: true })],
+      ["Tournament Logo", () => quickAddLogo("Tournament Logo", "tournament_logo")],
+      ["Sponsor Logo", () => quickAddLogo("Sponsor Logo", "sponsor_logo")],
+    ];
+
+    if (activeSport === "cricket") {
+      return [
+        ["Runs/Wkts", () => quickAddText("Runs / Wickets", "cricket_score_wickets", { width: 170, height: 60, fontSize: 48, bgColor: "#1E293B" }), true],
+        ["Overs", () => quickAddText("Overs", "cricket_overs", { width: 140, height: 44, fontSize: 26, fontFamily: "mono", color: "#FACC15" }), true],
+        ["Bat Short", () => quickAddText("Batting Short", "cricket_batting_short", { width: 110, height: 44, fontSize: 28, uppercase: true }), true],
+        ["Striker", () => quickAddText("Striker", "cricket_striker", { width: 340, height: 42, fontSize: 26, textAlign: "left" }), true],
+        ["Non-Striker", () => quickAddText("Non-Striker", "cricket_non_striker", { width: 340, height: 38, fontSize: 22, color: "#CBD5E1", textAlign: "left" }), true],
+        ["Bowler", () => quickAddText("Bowler", "cricket_bowler", { width: 380, height: 42, fontSize: 26, textAlign: "right" }), true],
+        ["Over Dots Widget", () => quickAddWidget("Over Ball Dots", "cricket_over_dots", { x: 860, y: 980, width: 360, height: 40 }), true],
+        ["CRR", () => quickAddText("CRR", "cricket_crr", { width: 160, height: 38, fontSize: 22, color: "#38BDF8" }), true],
+        ["RRR", () => quickAddText("RRR", "cricket_rrr", { width: 160, height: 38, fontSize: 22, color: "#F97316", hideWhenEmpty: true }), true],
+        ["Target / Chase", () => quickAddText("Target Info", "cricket_target", { width: 360, height: 38, fontSize: 23, color: "#38BDF8" }), true],
+        ["Partnership", () => quickAddText("Partnership", "cricket_partnership", { width: 220, height: 36, fontSize: 20, color: "#FACC15" }), true],
+        ["Innings", () => quickAddText("Innings", "cricket_innings_label", { width: 180, height: 34, fontSize: 20, color: "#94A3B8" }), true],
+        ...commonEnd,
+      ];
+    }
+
+    if (activeSport === "padel" || activeSport === "badminton" || activeSport === "volleyball") {
+      return [
+        ["Sets A", () => quickAddText("Sets A", "sets_home", { width: 72, height: 52, fontSize: 38, bgColor: "#1E293B" }), true],
+        ["Sets B", () => quickAddText("Sets B", "sets_away", { width: 72, height: 52, fontSize: 38, bgColor: "#1E293B", x: 490 }), true],
+        ...(activeSport === "padel"
+          ? ([
+              ["Games A", () => quickAddText("Games A", "games_home", { width: 76, height: 52, fontSize: 38, color: "#38BDF8" }), true],
+              ["Games B", () => quickAddText("Games B", "games_away", { width: 76, height: 52, fontSize: 38, color: "#38BDF8", x: 490 }), true],
+            ] as Array<[string, () => void, boolean?]>)
+          : []),
+        ["Points A", () => quickAddText("Points A", "points_home", { width: 110, height: 54, fontSize: 42, color: "#FACC15" }), true],
+        ["Points B", () => quickAddText("Points B", "points_away", { width: 110, height: 54, fontSize: 42, color: "#FACC15", x: 520 }), true],
+        ["Serve Dot A", () => quickAddWidget("Serve Dot A", "serve_indicator_home", { x: 80, y: 60, width: 28, height: 28 }), true],
+        ["Serve Dot B", () => quickAddWidget("Serve Dot B", "serve_indicator_away", { x: 80, y: 120, width: 28, height: 28 }), true],
+        ["Set History", () => quickAddText("Set History", "set_history", { width: 280, height: 36, fontSize: 20, fontFamily: "mono", color: "#CBD5E1", hideWhenEmpty: true }), true],
+        ["Alert Badge", () => quickAddText("Alert Badge", "sport_alert_badge", { width: 240, height: 36, fontSize: 20, color: "#090D16", bgColor: "#FACC15", hideWhenEmpty: true }), true],
+        ...(activeSport === "volleyball"
+          ? ([
+              ["Timeouts A", () => quickAddText("Volleyball TO A", "volleyball_timeouts_home", { width: 92, height: 34, fontSize: 20, color: "#38BDF8" }), true],
+              ["Timeouts B", () => quickAddText("Volleyball TO B", "volleyball_timeouts_away", { width: 92, height: 34, fontSize: 20, color: "#38BDF8" }), true],
+            ] as Array<[string, () => void, boolean?]>)
+          : []),
+        ...commonEnd,
+      ];
+    }
+
+    if (activeSport === "basketball") {
+      return [
+        ["Score A", () => quickAddText("Score A", "home_score", { width: 110, height: 68, fontSize: 52, bgColor: "#1E293B" }), true],
+        ["Score B", () => quickAddText("Score B", "away_score", { width: 110, height: 68, fontSize: 52, bgColor: "#1E293B", x: 520 }), true],
+        ["Quarter", () => quickAddText("Quarter", "bball_quarter", { width: 110, height: 36, fontSize: 26, color: "#F97316" }), true],
+        ["Game Clock", () => quickAddText("Game Clock", "bball_clock", { width: 190, height: 52, fontSize: 38, fontFamily: "mono", color: "#FACC15" }), true],
+        ["24s Shot Clock", () => quickAddText("Shot Clock", "shot_clock", { width: 96, height: 64, fontSize: 42, fontFamily: "mono", color: "#FFFFFF", bgColor: "#B91C1C" }), true],
+        ["Foul Pips A", () => quickAddWidget("Foul Pips A", "bball_foul_pips_home", { x: 460, y: 990, width: 150, height: 24 }), true],
+        ["Foul Pips B", () => quickAddWidget("Foul Pips B", "bball_foul_pips_away", { x: 1300, y: 990, width: 150, height: 24 }), true],
+        ["Timeout Bars A", () => quickAddWidget("Timeout Bars A", "bball_timeout_pips_home", { x: 460, y: 1020, width: 150, height: 16 }), true],
+        ["Timeout Bars B", () => quickAddWidget("Timeout Bars B", "bball_timeout_pips_away", { x: 1300, y: 1020, width: 150, height: 16 }), true],
+        ["Possession Arrow", () => quickAddWidget("Possession Arrow", "bball_possession_arrow", { x: 860, y: 948, width: 100, height: 32 }), true],
+        ["Bonus A", () => quickAddText("Bonus A", "bonus_home", { width: 96, height: 30, fontSize: 18, color: "#FFFFFF", bgColor: "#E11D48", hideWhenEmpty: true }), true],
+        ["Bonus B", () => quickAddText("Bonus B", "bonus_away", { width: 96, height: 30, fontSize: 18, color: "#FFFFFF", bgColor: "#E11D48", hideWhenEmpty: true }), true],
+        ["Fouls A", () => quickAddText("Fouls A", "fouls_home", { width: 90, height: 32, fontSize: 20, color: "#FACC15" }), true],
+        ["Fouls B", () => quickAddText("Fouls B", "fouls_away", { width: 90, height: 32, fontSize: 20, color: "#FACC15" }), true],
+        ...commonEnd,
+      ];
+    }
+
+    // Default Football / Soccer
+    return [
+      ["Score A", () => quickAddText("Score A", "home_score", { width: 84, height: 64, fontSize: 48, bgColor: "#1E293B" })],
+      ["Score B", () => quickAddText("Score B", "away_score", { width: 84, height: 64, fontSize: 48, bgColor: "#1E293B", x: 500 })],
+      ["Time", () => quickAddText("Match Clock", "clock", { width: 160, height: 58, fontSize: 34, fontFamily: "mono", color: "#FACC15" })],
+      ["Extra (+)", () => quickAddText("Extra / Stoppage", "stoppage", { width: 88, height: 48, fontSize: 26, fontFamily: "mono", bgColor: "#EF4444", hideWhenEmpty: true })],
+      ["Phase", () => quickAddText("Phase", "phase_short", { width: 96, height: 44, fontSize: 24, color: "#38BDF8" })],
+      ["Pen A", () => quickAddText("Pen Score A", "home_penalties", { width: 72, height: 54, fontSize: 38, color: "#FACC15", bgColor: "#1E293B" })],
+      ["Pen B", () => quickAddText("Pen Score B", "away_penalties", { width: 72, height: 54, fontSize: 38, color: "#FACC15", bgColor: "#1E293B" })],
+      ["Pen Dots A", () => quickAddWidget("Pen Dots A", "home_penalty_dots")],
+      ["Pen Dots B", () => quickAddWidget("Pen Dots B", "away_penalty_dots")],
+      ["Event Min", () => quickAddText("Event Minute", "event_minute", { width: 130, height: 56, fontSize: 38, fontFamily: "mono", color: "#FACC15" })],
+      ["Event Logo", () => quickAddLogo("Event Team Logo", "event_team_logo")],
+      ...commonEnd,
+    ];
+  }, [activeSport, addLayer]);
 
   return (
     <div className="space-y-4">
-      {/* Scene Selector Bar (All Broadcast Titles) */}
+      {/* Sport Selector + Scene Selector Bar */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-3 space-y-3">
+        {onChangeSportSlug && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-widest text-amber-300">
+                Designing For Sport:
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {SPORT_CATALOG.map((sp) => {
+                  const active = activeSport === sp.slug;
+                  return (
+                    <button
+                      key={sp.slug}
+                      type="button"
+                      onClick={() => onChangeSportSlug(sp.slug)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        active
+                          ? "bg-amber-500 text-slate-950 border-amber-400"
+                          : "bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-800"
+                      }`}
+                    >
+                      {sp.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Live preview data, widgets &amp; starter blueprints adapt to{" "}
+              <strong className="text-white">{activeSportMeta.name}</strong>
+            </span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-sky-400" />
             <span className="text-xs font-bold uppercase tracking-widest text-white">
-              Select Broadcast Title to Design
+              Select {activeSportMeta.shortLabel} Broadcast Title to Design
             </span>
             <span className="text-xs text-slate-400 hidden sm:inline">
               — {activeSceneMeta.description}
@@ -575,7 +833,7 @@ export function CustomSceneDesigner({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {CUSTOM_SCENE_META.map((meta) => {
+          {sceneMetaList.map((meta) => {
             const cfg = layout.customScenes?.[meta.id];
             const isCustomOn = Boolean(cfg?.enabled && cfg.layers.length > 0);
             const active = sceneId === meta.id;
@@ -641,14 +899,16 @@ export function CustomSceneDesigner({
             <button
               type="button"
               onClick={() => {
-                const bp = createStarterBlueprint(sceneId);
+                const bp = createSportStarterBlueprint(sceneId, activeSport);
                 updateScene(() => ({ enabled: true, layers: bp }));
                 setSelectedLayerId(bp[0]?.id ?? null);
               }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-bold"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Load Starter Blueprint</span>
+              <span>
+                Load {activeSportMeta.shortLabel} {activeSceneMeta.shortLabel} Blueprint
+              </span>
             </button>
 
             <button
@@ -729,43 +989,22 @@ export function CustomSceneDesigner({
           </div>
         </div>
 
-        {/* 1-Click Live Broadcast Data Layer Chips */}
+        {/* 1-Click Live Broadcast Data Layer Chips (Sport-Aware!) */}
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800">
           <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 mr-1">
-            + Add Live Layer:
+            + Add {activeSportMeta.shortLabel} Layer:
           </span>
 
-          {(
-            [
-              ["Score A", () => quickAddText("Score A", "home_score", { width: 84, height: 64, fontSize: 48, bgColor: "#1E293B" })],
-              ["Score B", () => quickAddText("Score B", "away_score", { width: 84, height: 64, fontSize: 48, bgColor: "#1E293B", x: 500 })],
-              ["Time", () => quickAddText("Match Clock", "clock", { width: 160, height: 58, fontSize: 34, fontFamily: "mono", color: "#FACC15" })],
-              ["Extra (+)", () => quickAddText("Extra / Stoppage", "stoppage", { width: 88, height: 48, fontSize: 26, fontFamily: "mono", bgColor: "#EF4444", hideWhenEmpty: true })],
-              ["Phase", () => quickAddText("Phase", "phase_short", { width: 96, height: 44, fontSize: 24, color: "#38BDF8" })],
-              ["Team A Name", () => quickAddText("Team A Name", "home_name", { width: 280, height: 52, fontSize: 32, textAlign: "left" })],
-              ["Team A Short", () => quickAddText("Team A Short", "home_short", { width: 110, height: 52, fontSize: 32 })],
-              ["Team A Logo", () => quickAddLogo("Team A Logo", "home_logo")],
-              ["Team B Name", () => quickAddText("Team B Name", "away_name", { width: 280, height: 52, fontSize: 32, textAlign: "right" })],
-              ["Team B Short", () => quickAddText("Team B Short", "away_short", { width: 110, height: 52, fontSize: 32 })],
-              ["Team B Logo", () => quickAddLogo("Team B Logo", "away_logo")],
-              ["Pen A", () => quickAddText("Pen Score A", "home_penalties", { width: 72, height: 54, fontSize: 38, color: "#FACC15", bgColor: "#1E293B" })],
-              ["Pen B", () => quickAddText("Pen Score B", "away_penalties", { width: 72, height: 54, fontSize: 38, color: "#FACC15", bgColor: "#1E293B" })],
-              ["Pen Dots A", () => quickAddWidget("Pen Dots A", "home_penalty_dots")],
-              ["Pen Dots B", () => quickAddWidget("Pen Dots B", "away_penalty_dots")],
-              ["Event Badge", () => quickAddText("Event Badge", "event_badge", { width: 240, height: 40, fontSize: 22, color: "#090D16", bgColor: "#FACC15" })],
-              ["Event Title", () => quickAddText("Event Title", "event_title", { width: 640, height: 54, fontSize: 40, textAlign: "left" })],
-              ["Event Sub", () => quickAddText("Event Subtitle", "event_subtitle", { width: 640, height: 38, fontSize: 22, color: "#CBD5E1", textAlign: "left", hideWhenEmpty: true })],
-              ["Event Min", () => quickAddText("Event Minute", "event_minute", { width: 130, height: 56, fontSize: 38, fontFamily: "mono", color: "#FACC15" })],
-              ["Event Logo", () => quickAddLogo("Event Team Logo", "event_team_logo")],
-              ["Tournament Logo", () => quickAddLogo("Tournament Logo", "tournament_logo")],
-              ["Sponsor Logo", () => quickAddLogo("Sponsor Logo", "sponsor_logo")],
-            ] as Array<[string, () => void]>
-          ).map(([label, handler]) => (
+          {quickLayerChips.map(([label, handler, isSportHighlight]) => (
             <button
               key={label}
               type="button"
               onClick={handler}
-              className="px-2 py-1 rounded-lg bg-slate-950 hover:bg-sky-500/20 border border-slate-800 hover:border-sky-400/40 text-[11px] font-bold text-slate-300 hover:text-sky-200 transition-colors"
+              className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                isSportHighlight
+                  ? "bg-amber-500/10 hover:bg-amber-500/25 border-amber-400/40 text-amber-200"
+                  : "bg-slate-950 hover:bg-sky-500/20 border-slate-800 hover:border-sky-400/40 text-slate-300 hover:text-sky-200"
+              }`}
             >
               + {label}
             </button>
@@ -1070,7 +1309,7 @@ export function CustomSceneDesigner({
                       }
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
                     >
-                      {TEXT_BINDING_OPTIONS.map((opt) => (
+                      {sortedTextBindings.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           [{opt.group}] {opt.label}
                         </option>
@@ -1136,7 +1375,7 @@ export function CustomSceneDesigner({
                     }
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
                   >
-                    {WIDGET_BINDING_OPTIONS.map((opt) => (
+                    {sortedWidgetBindings.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>

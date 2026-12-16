@@ -14,7 +14,7 @@ interface UseMatchStreamResult {
 }
 
 export function useMatchStream(
-  matchIdOrLive: number | "live" | null
+  matchIdOrLive: number | "live" | `user:${string}` | null
 ): UseMatchStreamResult {
   const [match, setMatch] = useState<HydratedMatch | null>(null);
   const [connected, setConnected] = useState(false);
@@ -40,7 +40,9 @@ export function useMatchStream(
       const url =
         matchIdOrLive === "live"
           ? "/api/matches/live"
-          : `/api/matches/${matchIdOrLive}`;
+          : typeof matchIdOrLive === "string" && matchIdOrLive.startsWith("user:")
+            ? `/api/matches/live/user/${encodeURIComponent(matchIdOrLive.slice(5))}`
+            : `/api/matches/${matchIdOrLive}`;
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) {
         if (res.status === 404) {
@@ -74,7 +76,9 @@ export function useMatchStream(
       const streamUrl =
         matchIdOrLive === "live"
           ? "/api/matches/live/stream"
-          : `/api/matches/${matchIdOrLive}/stream`;
+          : typeof matchIdOrLive === "string" && matchIdOrLive.startsWith("user:")
+            ? `/api/matches/live/user/${encodeURIComponent(matchIdOrLive.slice(5))}/stream`
+            : `/api/matches/${matchIdOrLive}/stream`;
 
       source = new EventSource(streamUrl);
 

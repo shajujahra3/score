@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser, isSportAllowed } from "@/lib/auth";
 import { ensureSport, formatApiError } from "@/lib/ensure-sport";
 
 const playerInputSchema = z.object({
@@ -25,13 +26,26 @@ const createTeamSchema = z.object({
 
 export async function GET(request: Request) {
   try {
+    const user = await getCurrentUser();
     const { searchParams } = new URL(request.url);
     const sportSlug = searchParams.get("sport") || undefined;
 
+    const where: Record<string, unknown> = {};
+    if (sportSlug && sportSlug !== "all") {
+      where.sport = { slug: sportSlug };
+    } else if (user && user.role !== "SUPER_ADMIN" && !user.allowedSports.includes("*")) {
+      where.sport = { slug: { in: user.allowedSports } };
+    }
+
+    if (user && user.role !== "SUPER_ADMIN") {
+      where.OR = [{ ownerId: user.id }, { ownerId: null }];
+    }
+
     const teams = await prisma.team.findMany({
-      where: sportSlug ? { sport: { slug: sportSlug } } : undefined,
+      where,
       include: {
         sport: { select: { id: true, slug: true, name: true } },
+        owner: { select: { id: true, username: true, displayName: true } },
         players: {
           where: { isActive: true },
           orderBy: [{ jerseyNumber: "asc" }, { id: "asc" }],
@@ -49,14 +63,27 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+
     const body = await request.json();
     const data = createTeamSchema.parse(body);
+
+    if (!isSportAllowed(user, data.sportSlug)) {
+      return NextResponse.json(
+        { error: `Your account does not have access to sport "${data.sportSlug}".` },
+        { status: 403 }
+      );
+    }
 
     const sport = await ensureSport(data.sportSlug);
 
     const team = await prisma.team.create({
       data: {
         sportId: sport.id,
+        ownerId: user.id,
         name: data.name,
         shortName: data.shortName,
         logoUrl: data.logoUrl ?? null,
@@ -74,6 +101,7 @@ export async function POST(request: Request) {
         },
       },
       include: {
+        sport: { select: { id: true, slug: true, name: true } },
         players: { orderBy: { jerseyNumber: "asc" } },
       },
     });

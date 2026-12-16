@@ -3,8 +3,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Save, Trash2, Upload, Users, X } from "lucide-react";
 import type { HydratedMatch, PlayerDTO, TeamDTO } from "@/lib/types";
+import { getSportCatalogMeta } from "@/sports/registry";
 
 interface TeamWithPlayers extends TeamDTO {
+  sport?: { id: number; slug: string; name: string };
   players: PlayerDTO[];
 }
 
@@ -55,6 +57,11 @@ export function TeamEditorModal({
   const [loadingLineup, setLoadingLineup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const sportPositions = useMemo(() => {
+    const meta = getSportCatalogMeta(team?.sport?.slug || "soccer");
+    return [...meta.positions];
+  }, [team?.sport?.slug]);
 
   // Matches that include this team
   const teamMatches = useMemo(() => {
@@ -551,12 +558,12 @@ export function TeamEditorModal({
                     }
                     className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
                   >
-                    {POSITIONS.map((pos) => (
+                    {sportPositions.map((pos) => (
                       <option key={pos} value={pos}>
                         {pos}
                       </option>
                     ))}
-                    {!POSITIONS.includes(p.position) && (
+                    {!(sportPositions as readonly string[]).includes(p.position) && (
                       <option value={p.position}>{p.position}</option>
                     )}
                   </select>

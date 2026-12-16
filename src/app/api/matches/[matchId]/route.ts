@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkControlAccess, getAdminSession } from "@/lib/auth";
+import { checkControlAccess, getCurrentUser } from "@/lib/auth";
 import { getHydratedMatch } from "@/lib/match-service";
 import { realtimeHub } from "@/lib/realtime";
 
@@ -58,15 +58,21 @@ export async function PATCH(
     const body = await request.json();
     const data = updateMatchSchema.parse(body);
 
-    await prisma.$transaction(async (tx) => {
-      if (data.status === "LIVE" && data.makeExclusiveLive !== false) {
+    const updated = await prisma.$transaction(async (tx) => {
+      if (data.status === "LIVE" && data.makeExclusiveLive === true) {
         await tx.match.updateMany({
-          where: { status: "LIVE", id: { not: id } },
+          where: {
+            status: "LIVE",
+            id: { not: id },
+            ...(access.user && access.user.role !== "SUPER_ADMIN"
+              ? { ownerId: access.user.id }
+              : {}),
+          },
           data: { status: "PAUSED" },
         });
       }
 
-      await tx.match.update({
+      return tx.match.update({
         where: { id },
         data: {
           ...(data.title !== undefined ? { title: data.title } : {}),
@@ -80,12 +86,16 @@ export async function PATCH(
             ? { extraTimeDurationMinutes: data.extraTimeDurationMinutes }
             : {}),
         },
+        select: { ownerId: true },
       });
     });
 
     const match = await realtimeHub.broadcastMatchUpdate(id);
     if (data.status === "LIVE") {
       await realtimeHub.broadcastLiveMatchSwitch(id);
+      if (updated.ownerId) {
+        await realtimeHub.broadcastUserLiveSwitch(updated.ownerId, id);
+      }
     }
 
     return NextResponse.json({ match });
@@ -103,11 +113,11 @@ export async function DELETE(
   context: { params: Promise<{ matchId: string }> }
 ) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
+    const user = await getCurrentUser();
+    if (!user) {
       return NextResponse.json(
-        { error: "Only the main administrator can delete matches." },
-        { status: 403 }
+        { error: "Authentication required" },
+        { status: 401 }
       );
     }
 
@@ -117,8 +127,26 @@ export async function DELETE(
       return NextResponse.json({ error: "Invalid match ID" }, { status: 400 });
     }
 
+    const existing = await prisma.match.findUnique({
+      where: { id },
+      select: { ownerId: true },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Match not found" }, { status: 404 });
+    }
+
+    if (user.role !== "SUPER_ADMIN" && existing.ownerId !== user.id) {
+      return NextResponse.json(
+        { error: "Only Super Admin or the match owner can delete this match." },
+        { status: 403 }
+      );
+    }
+
     await prisma.match.delete({ where: { id } });
     await realtimeHub.broadcastLiveMatchSwitch();
+    if (existing.ownerId) {
+      await realtimeHub.broadcastUserLiveSwitch(existing.ownerId);
+    }
     return NextResponse.json({ deleted: true });
   } catch (err) {
     console.error("DELETE /api/matches/[matchId] error:", err);

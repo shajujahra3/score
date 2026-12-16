@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { ensureDefaultAdminUser, verifyPassword } from "@/lib/auth";
+import {
+  ensureDefaultAdminUser,
+  parseAllowedSports,
+  verifyPassword,
+} from "@/lib/auth";
 import {
   ADMIN_SESSION_COOKIE,
   signAdminSessionToken,
+  type UserRoleType,
 } from "@/lib/auth-token";
 
 const loginSchema = z.object({
@@ -29,9 +34,20 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!user.isEnabled) {
+      return NextResponse.json(
+        { error: "This user account has been disabled by the administrator." },
+        { status: 403 }
+      );
+    }
+
+    const role = (user.role as UserRoleType) || "OPERATOR";
+    const allowedSports = parseAllowedSports(user.allowedSportsJson, role);
+
     const token = await signAdminSessionToken({
       uid: user.id,
       username: user.username,
+      role,
     });
 
     const response = NextResponse.json({
@@ -40,6 +56,9 @@ export async function POST(request: Request) {
         id: user.id,
         username: user.username,
         displayName: user.displayName,
+        role,
+        allowedSports,
+        maxLiveGames: user.maxLiveGames,
       },
     });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type {
   ActiveBanner,
@@ -18,6 +18,30 @@ import type {
 } from "@/lib/custom-layers";
 import type { FormattedMatchTime } from "@/sports/types";
 import { detectTextDirection, hasRtlText } from "@/lib/bidi";
+import {
+  computeCricketCRR,
+  computeCricketRRR,
+  formatCricketOvers,
+  getCricketTargetSummary,
+  normalizeCricketState,
+} from "@/sports/cricket";
+import {
+  formatPadelPoint,
+  getPadelAlertBadge,
+  normalizePadelState,
+} from "@/sports/padel";
+import {
+  getBadmintonAlertBadge,
+  normalizeBadmintonState,
+} from "@/sports/badminton";
+import {
+  getVolleyballAlertBadge,
+  normalizeVolleyballState,
+} from "@/sports/volleyball";
+import {
+  computeLiveBasketballClocks,
+  normalizeBasketballState,
+} from "@/sports/basketball";
 import { getFontClass, getLowerThirdMotion, getSlateMotion } from "./broadcast-theme";
 
 interface CustomSceneRendererProps {
@@ -29,6 +53,7 @@ interface CustomSceneRendererProps {
   layout: TemplateLayout;
   banner?: ActiveBanner | null;
   activeSponsor?: SponsorDTO | null;
+  serverTimeOffsetMs?: number;
   /** Layer z-index base for stacking scene cleanly */
   zClassName?: string;
 }
@@ -38,7 +63,8 @@ export function resolveTextBinding(
   staticText: string | undefined,
   match: HydratedMatch,
   clock: FormattedMatchTime,
-  banner?: ActiveBanner | null
+  banner?: ActiveBanner | null,
+  nowMs?: number
 ): string {
   switch (binding) {
     case "static":
@@ -145,6 +171,163 @@ export function resolveTextBinding(
       return banner?.type === "SUBSTITUTION" && banner.playerOutNumber != null
         ? `#${banner.playerOutNumber}`
         : "";
+    // Cricket live bindings
+    case "cricket_batting_short": {
+      const c = normalizeCricketState(match.sportState);
+      return c.battingSide === "home" ? match.homeTeam.shortName : match.awayTeam.shortName;
+    }
+    case "cricket_bowling_short": {
+      const c = normalizeCricketState(match.sportState);
+      return c.battingSide === "home" ? match.awayTeam.shortName : match.homeTeam.shortName;
+    }
+    case "cricket_innings_label": {
+      const c = normalizeCricketState(match.sportState);
+      return c.innings === 1 ? "1ST INNINGS" : "2ND INNINGS";
+    }
+    case "cricket_partnership": {
+      const c = normalizeCricketState(match.sportState);
+      return `P'SHIP ${c.partnershipRuns} (${c.partnershipBalls})`;
+    }
+    case "cricket_score_wickets": {
+      const c = normalizeCricketState(match.sportState);
+      return `${c.runs}/${c.wickets}`;
+    }
+    case "cricket_overs": {
+      const c = normalizeCricketState(match.sportState);
+      return `${formatCricketOvers(c.legalBalls)} (${c.oversPerInnings})`;
+    }
+    case "cricket_crr": {
+      const c = normalizeCricketState(match.sportState);
+      return `CRR ${computeCricketCRR(c.runs, c.legalBalls)}`;
+    }
+    case "cricket_rrr": {
+      const c = normalizeCricketState(match.sportState);
+      const rrr = computeCricketRRR(c.runs, c.target, c.legalBalls, c.oversPerInnings);
+      return rrr ? `RRR ${rrr}` : "";
+    }
+    case "cricket_target": {
+      const c = normalizeCricketState(match.sportState);
+      const batShort = c.battingSide === "home" ? match.homeTeam.shortName : match.awayTeam.shortName;
+      return getCricketTargetSummary(c, batShort) || `CRR ${computeCricketCRR(c.runs, c.legalBalls)}`;
+    }
+    case "cricket_striker": {
+      const c = normalizeCricketState(match.sportState);
+      return `${c.striker.name}* ${c.striker.runs}(${c.striker.balls})`;
+    }
+    case "cricket_non_striker": {
+      const c = normalizeCricketState(match.sportState);
+      return `${c.nonStriker.name} ${c.nonStriker.runs}(${c.nonStriker.balls})`;
+    }
+    case "cricket_bowler": {
+      const c = normalizeCricketState(match.sportState);
+      return `${c.bowler.name} ${c.bowler.wickets}-${c.bowler.runs} (${formatCricketOvers(c.bowler.legalBalls)})`;
+    }
+    case "cricket_over_balls": {
+      const c = normalizeCricketState(match.sportState);
+      return c.currentOverBalls.slice(-6).join("  ") || "NEW OVER";
+    }
+    // Padel / Badminton / Volleyball bindings
+    case "sets_home": {
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      return String(st.setsHome ?? match.homeScore ?? 0);
+    }
+    case "sets_away": {
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      return String(st.setsAway ?? match.awayScore ?? 0);
+    }
+    case "games_home": {
+      const p = normalizePadelState(match.sportState);
+      return String(p.gamesHome);
+    }
+    case "games_away": {
+      const p = normalizePadelState(match.sportState);
+      return String(p.gamesAway);
+    }
+    case "points_home": {
+      if (match.sportSlug === "padel") {
+        const p = normalizePadelState(match.sportState);
+        return formatPadelPoint(p.pointsHome, p.pointsAway, p.inTiebreak, p.goldenPoint);
+      }
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      return String(st.pointsHome ?? 0);
+    }
+    case "points_away": {
+      if (match.sportSlug === "padel") {
+        const p = normalizePadelState(match.sportState);
+        return formatPadelPoint(p.pointsAway, p.pointsHome, p.inTiebreak, p.goldenPoint);
+      }
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      return String(st.pointsAway ?? 0);
+    }
+    case "server_label": {
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      return st.server === "away"
+        ? `SERVE: ${match.awayTeam.shortName}`
+        : `SERVE: ${match.homeTeam.shortName}`;
+    }
+    case "set_history": {
+      const st = (match.sportState || {}) as { setHistory?: Array<{ home: number; away: number }> };
+      return Array.isArray(st.setHistory)
+        ? st.setHistory.map((s) => `${s.home}-${s.away}`).join(" | ")
+        : "";
+    }
+    case "sport_alert_badge": {
+      if (match.sportSlug === "padel") return getPadelAlertBadge(normalizePadelState(match.sportState)) || "";
+      if (match.sportSlug === "badminton") return getBadmintonAlertBadge(normalizeBadmintonState(match.sportState)) || "";
+      if (match.sportSlug === "volleyball") return getVolleyballAlertBadge(normalizeVolleyballState(match.sportState)) || "";
+      return "";
+    }
+    case "volleyball_timeouts_home": {
+      const v = normalizeVolleyballState(match.sportState);
+      return `TO ${v.timeoutsHome}`;
+    }
+    case "volleyball_timeouts_away": {
+      const v = normalizeVolleyballState(match.sportState);
+      return `TO ${v.timeoutsAway}`;
+    }
+    // Basketball bindings
+    case "bball_quarter": {
+      const b = normalizeBasketballState(match.sportState);
+      return computeLiveBasketballClocks(b, nowMs).quarterLabel;
+    }
+    case "bball_clock": {
+      const b = normalizeBasketballState(match.sportState);
+      return computeLiveBasketballClocks(b, nowMs).gameClockDisplay;
+    }
+    case "shot_clock": {
+      const b = normalizeBasketballState(match.sportState);
+      return computeLiveBasketballClocks(b, nowMs).shotClockDisplay;
+    }
+    case "fouls_home": {
+      const b = normalizeBasketballState(match.sportState);
+      return `FLS ${b.foulsHome}`;
+    }
+    case "fouls_away": {
+      const b = normalizeBasketballState(match.sportState);
+      return `FLS ${b.foulsAway}`;
+    }
+    case "bonus_home": {
+      const b = normalizeBasketballState(match.sportState);
+      return b.foulsHome >= b.bonusThreshold ? "BONUS" : "";
+    }
+    case "bonus_away": {
+      const b = normalizeBasketballState(match.sportState);
+      return b.foulsAway >= b.bonusThreshold ? "BONUS" : "";
+    }
+    case "timeouts_home": {
+      const b = normalizeBasketballState(match.sportState);
+      return `TO ${b.timeoutsHome}`;
+    }
+    case "timeouts_away": {
+      const b = normalizeBasketballState(match.sportState);
+      return `TO ${b.timeoutsAway}`;
+    }
+    case "bball_possession_label": {
+      const b = normalizeBasketballState(match.sportState);
+      return b.possession === "away"
+        ? `POSS: ${match.awayTeam.shortName}`
+        : `POSS: ${match.homeTeam.shortName}`;
+    }
     default:
       return staticText ?? "";
   }
@@ -208,6 +391,7 @@ export function CustomLayerView({
   layout,
   banner,
   activeSponsor,
+  nowMs,
 }: {
   layer: CustomLayer;
   match: HydratedMatch;
@@ -215,6 +399,7 @@ export function CustomLayerView({
   layout: TemplateLayout;
   banner?: ActiveBanner | null;
   activeSponsor?: SponsorDTO | null;
+  nowMs?: number;
 }) {
   if (!layer.visible) return null;
 
@@ -350,6 +535,127 @@ export function CustomLayerView({
       );
     }
 
+    // Cricket Colored Over Balls Widget
+    if (wBind === "cricket_over_dots") {
+      const c = normalizeCricketState(match.sportState);
+      const balls = c.currentOverBalls.slice(-6);
+      return (
+        <div className="w-full h-full flex items-center gap-2 px-1">
+          {balls.length === 0 ? (
+            <span className="text-[16px] font-bold uppercase tracking-wider text-slate-400">
+              NEW OVER
+            </span>
+          ) : (
+            balls.map((ball, idx) => {
+              const isWicket = ball.includes("W") && !ball.includes("WD");
+              const isSix = ball === "6";
+              const isFour = ball === "4";
+              const isExtra = ball.includes("WD") || ball.includes("NB");
+              const cls = isWicket
+                ? "bg-rose-600 border-rose-300 text-white"
+                : isSix
+                  ? "bg-amber-400 border-amber-200 text-slate-950"
+                  : isFour
+                    ? "bg-sky-500 border-sky-200 text-slate-950"
+                    : isExtra
+                      ? "bg-orange-500/30 border-orange-400 text-orange-200"
+                      : ball === "0"
+                        ? "bg-slate-800 border-slate-600 text-slate-400"
+                        : "bg-slate-700 border-slate-400 text-white";
+              return (
+                <span
+                  key={idx}
+                  className={`min-w-[32px] h-[32px] px-1.5 rounded-full border-2 flex items-center justify-center text-[15px] font-black shadow ${cls}`}
+                >
+                  {ball}
+                </span>
+              );
+            })
+          )}
+        </div>
+      );
+    }
+
+    // Padel / Badminton / Volleyball Serve Indicator Dot
+    if (wBind === "serve_indicator_home" || wBind === "serve_indicator_away") {
+      const st = (match.sportState || {}) as Record<string, unknown>;
+      const server = st.server === "away" ? "away" : "home";
+      const isActive =
+        (wBind === "serve_indicator_home" && server === "home") ||
+        (wBind === "serve_indicator_away" && server === "away");
+      if (!isActive) return null;
+      return (
+        <div className="w-full h-full flex items-center justify-center">
+          <span className="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_12px_rgba(250,204,21,0.95)] border-2 border-amber-100" />
+        </div>
+      );
+    }
+
+    // Basketball Foul Pips (+ red BONUS glow)
+    if (wBind === "bball_foul_pips_home" || wBind === "bball_foul_pips_away") {
+      const b = normalizeBasketballState(match.sportState);
+      const fouls = wBind === "bball_foul_pips_home" ? b.foulsHome : b.foulsAway;
+      const inBonus = fouls >= b.bonusThreshold;
+      const slots = Math.max(5, b.bonusThreshold);
+      return (
+        <div className="w-full h-full flex items-center gap-1.5">
+          {Array.from({ length: slots }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`w-3.5 h-3.5 rounded-full border ${
+                idx < fouls
+                  ? inBonus
+                    ? "bg-rose-500 border-rose-200 shadow-[0_0_8px_rgba(244,63,94,0.85)]"
+                    : "bg-amber-400 border-amber-100"
+                  : "bg-white/10 border-white/25"
+              }`}
+            />
+          ))}
+          {inBonus && (
+            <span className="ml-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[11px] font-black tracking-wider">
+              BONUS
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    // Basketball Timeout Bars
+    if (wBind === "bball_timeout_pips_home" || wBind === "bball_timeout_pips_away") {
+      const b = normalizeBasketballState(match.sportState);
+      const left = wBind === "bball_timeout_pips_home" ? b.timeoutsHome : b.timeoutsAway;
+      const total = Math.max(left, 5);
+      return (
+        <div className="w-full h-full flex items-center gap-1.5">
+          {Array.from({ length: total }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`h-2.5 flex-1 max-w-[24px] rounded-full ${
+                idx < left ? "bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.6)]" : "bg-white/15"
+              }`}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    // Basketball Possession Arrow
+    if (wBind === "bball_possession_arrow") {
+      const b = normalizeBasketballState(match.sportState);
+      const isHome = b.possession !== "away";
+      return (
+        <div className="w-full h-full flex items-center justify-center gap-2 font-black text-[20px]">
+          <span className={isHome ? "text-amber-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.9)]" : "text-white/15"}>
+            ◀
+          </span>
+          <span className="text-[11px] uppercase tracking-widest text-slate-400">POSS</span>
+          <span className={!isHome ? "text-amber-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.9)]" : "text-white/15"}>
+            ▶
+          </span>
+        </div>
+      );
+    }
+
     return null;
   }
 
@@ -359,7 +665,8 @@ export function CustomLayerView({
     layer.staticText,
     match,
     clock,
-    banner
+    banner,
+    nowMs
   );
 
   if (layer.hideWhenEmpty && !value.trim()) {
@@ -415,8 +722,26 @@ export function CustomSceneRenderer({
   layout,
   banner,
   activeSponsor,
+  serverTimeOffsetMs = 0,
   zClassName = "z-30",
 }: CustomSceneRendererProps) {
+  const [tickNow, setTickNow] = useState(() => Date.now());
+
+  // Tick smoothly at 100ms when rendering a live custom Basketball scene with a running countdown or shot clock
+  const bballRunning =
+    match.sportSlug === "basketball" &&
+    Boolean(
+      (match.sportState as Record<string, unknown> | undefined)?.gameClockRunning ||
+        (match.sportState as Record<string, unknown> | undefined)?.shotClockRunning
+    );
+
+  useEffect(() => {
+    if (!visible || !bballRunning) return;
+    const id = setInterval(() => setTickNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [visible, bballRunning]);
+
+  const syncedNowMs = tickNow + serverTimeOffsetMs;
   const sortedLayers = [...layers].sort((a, b) => a.zIndex - b.zIndex);
   const isSlate =
     sceneId === "kickoff" ||
@@ -460,6 +785,7 @@ export function CustomSceneRenderer({
                   layout={layout}
                   banner={banner}
                   activeSponsor={activeSponsor}
+                  nowMs={syncedNowMs}
                 />
               </div>
             );

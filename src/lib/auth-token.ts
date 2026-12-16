@@ -2,9 +2,12 @@ export const ADMIN_SESSION_COOKIE = "score_admin_session";
 export const CONTROLLER_TOKEN_HEADER = "x-control-token";
 export const CONTROLLER_SESSION_COOKIE = "score_control_token";
 
+export type UserRoleType = "SUPER_ADMIN" | "PRODUCER" | "OPERATOR";
+
 export interface AdminSessionPayload {
   uid: number;
   username: string;
+  role?: UserRoleType;
   exp: number;
 }
 

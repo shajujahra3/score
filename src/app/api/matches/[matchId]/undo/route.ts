@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { checkControlAccess } from "@/lib/auth";
 import { recalculateMatchFromHistory } from "@/lib/match-service";
 import { realtimeHub } from "@/lib/realtime";
-import { normalizeOverlayState } from "@/lib/types";
+import { normalizeOverlayState, type MatchPhaseType } from "@/lib/types";
 
 export async function POST(
   request: Request,
@@ -25,6 +25,12 @@ export async function POST(
     }
 
     const undoneEvent = await prisma.$transaction(async (tx) => {
+      const matchMeta = await tx.match.findUnique({
+        where: { id },
+        include: { sport: { select: { slug: true } } },
+      });
+      if (!matchMeta) return null;
+
       const lastEvent = await tx.matchEvent.findFirst({
         where: {
           matchId: id,
@@ -41,21 +47,54 @@ export async function POST(
         data: { isUndone: true },
       });
 
-      await recalculateMatchFromHistory(tx, id);
+      if (
+        matchMeta.sport.slug !== "soccer" &&
+        lastEvent.eventType === "SPORT_ACTION" &&
+        lastEvent.payloadJson &&
+        typeof lastEvent.payloadJson === "object"
+      ) {
+        const payload = lastEvent.payloadJson as {
+          prevState?: Record<string, unknown>;
+          prevHomeScore?: number;
+          prevAwayScore?: number;
+          prevPhase?: MatchPhaseType;
+        };
+        const overlay = normalizeOverlayState(matchMeta.activeOverlayBannerJson);
+        overlay.activeBanner = null;
 
-      const m = await tx.match.findUnique({ where: { id } });
-      if (m) {
-        const overlay = normalizeOverlayState(m.activeOverlayBannerJson);
-        if (
-          overlay.activeBanner &&
-          "eventId" in overlay.activeBanner &&
-          overlay.activeBanner.eventId === lastEvent.id
-        ) {
-          overlay.activeBanner = null;
-          await tx.match.update({
-            where: { id },
-            data: { activeOverlayBannerJson: overlay as unknown as object },
-          });
+        await tx.match.update({
+          where: { id },
+          data: {
+            ...(payload.prevState !== undefined
+              ? { sportStateJson: payload.prevState as unknown as object }
+              : {}),
+            ...(typeof payload.prevHomeScore === "number"
+              ? { homeScore: payload.prevHomeScore }
+              : {}),
+            ...(typeof payload.prevAwayScore === "number"
+              ? { awayScore: payload.prevAwayScore }
+              : {}),
+            ...(payload.prevPhase ? { phase: payload.prevPhase } : {}),
+            activeOverlayBannerJson: overlay as unknown as object,
+          },
+        });
+      } else {
+        await recalculateMatchFromHistory(tx, id);
+
+        const m = await tx.match.findUnique({ where: { id } });
+        if (m) {
+          const overlay = normalizeOverlayState(m.activeOverlayBannerJson);
+          if (
+            overlay.activeBanner &&
+            "eventId" in overlay.activeBanner &&
+            overlay.activeBanner.eventId === lastEvent.id
+          ) {
+            overlay.activeBanner = null;
+            await tx.match.update({
+              where: { id },
+              data: { activeOverlayBannerJson: overlay as unknown as object },
+            });
+          }
         }
       }
 
@@ -66,6 +105,9 @@ export async function POST(
     return NextResponse.json({ undoneEvent, match });
   } catch (err) {
     console.error("POST /api/matches/[matchId]/undo error:", err);
-    return NextResponse.json({ error: "Failed to undo last event" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to undo last event" },
+      { status: 500 }
+    );
   }
 }

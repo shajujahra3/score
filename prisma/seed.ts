@@ -295,6 +295,184 @@ async function main() {
     console.log(`Created sample match #${match.id} with ${lineupRows.length} lineup entries.`);
   }
 
+  // 5b. Seed starter sample teams for the 5 new sports (idempotent — only if sport has < 2 teams)
+  const multiSportSamples: Array<{
+    slug: string;
+    teams: Array<{
+      name: string;
+      shortName: string;
+      primaryColor: string;
+      secondaryColor: string;
+      players: Array<{ jerseyNumber: number; name: string; displayName: string; position: string }>;
+    }>;
+  }> = [
+    {
+      slug: "cricket",
+      teams: [
+        {
+          name: "Mumbai Strikers",
+          shortName: "MUM",
+          primaryColor: "#1D4ED8",
+          secondaryColor: "#F59E0B",
+          players: [
+            { jerseyNumber: 45, name: "Rohit Sharma", displayName: "R. Sharma", position: "BAT" },
+            { jerseyNumber: 63, name: "Suryakumar Yadav", displayName: "S. Yadav", position: "BAT" },
+            { jerseyNumber: 33, name: "Hardik Pandya", displayName: "H. Pandya", position: "AR" },
+            { jerseyNumber: 93, name: "Jasprit Bumrah", displayName: "J. Bumrah", position: "BOWL" },
+            { jerseyNumber: 23, name: "Ishan Kishan", displayName: "I. Kishan", position: "WK" },
+            { jerseyNumber: 9, name: "Tilak Varma", displayName: "T. Varma", position: "BAT" },
+          ],
+        },
+        {
+          name: "Lahore Falcons",
+          shortName: "LHR",
+          primaryColor: "#047857",
+          secondaryColor: "#10B981",
+          players: [
+            { jerseyNumber: 56, name: "Babar Azam", displayName: "B. Azam", position: "BAT" },
+            { jerseyNumber: 16, name: "Mohammad Rizwan", displayName: "M. Rizwan", position: "WK" },
+            { jerseyNumber: 10, name: "Shaheen Afridi", displayName: "S. Afridi", position: "BOWL" },
+            { jerseyNumber: 97, name: "Haris Rauf", displayName: "H. Rauf", position: "BOWL" },
+            { jerseyNumber: 7, name: "Shadab Khan", displayName: "S. Khan", position: "AR" },
+            { jerseyNumber: 39, name: "Fakhar Zaman", displayName: "F. Zaman", position: "BAT" },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "padel",
+      teams: [
+        {
+          name: "Coello / Tapia",
+          shortName: "C/T",
+          primaryColor: "#0284C7",
+          secondaryColor: "#38BDF8",
+          players: [
+            { jerseyNumber: 1, name: "Arturo Coello", displayName: "Coello", position: "RIGHT" },
+            { jerseyNumber: 2, name: "Agustin Tapia", displayName: "Tapia", position: "LEFT" },
+          ],
+        },
+        {
+          name: "Galan / Chingotto",
+          shortName: "G/C",
+          primaryColor: "#DC2626",
+          secondaryColor: "#F97316",
+          players: [
+            { jerseyNumber: 1, name: "Alejandro Galan", displayName: "Galan", position: "LEFT" },
+            { jerseyNumber: 2, name: "Federico Chingotto", displayName: "Chingotto", position: "RIGHT" },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "badminton",
+      teams: [
+        {
+          name: "Viktor Axelsen",
+          shortName: "AXE",
+          primaryColor: "#B91C1C",
+          secondaryColor: "#F87171",
+          players: [
+            { jerseyNumber: 1, name: "Viktor Axelsen", displayName: "Axelsen", position: "SGL" },
+          ],
+        },
+        {
+          name: "Shi Yuqi",
+          shortName: "SHI",
+          primaryColor: "#D97706",
+          secondaryColor: "#FBBF24",
+          players: [
+            { jerseyNumber: 2, name: "Shi Yuqi", displayName: "Shi Yuqi", position: "SGL" },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "volleyball",
+      teams: [
+        {
+          name: "Modena Volley",
+          shortName: "MOD",
+          primaryColor: "#EAB308",
+          secondaryColor: "#1D4ED8",
+          players: [
+            { jerseyNumber: 1, name: "Bruno Rezende", displayName: "Bruno", position: "SET" },
+            { jerseyNumber: 9, name: "Earvin Ngapeth", displayName: "Ngapeth", position: "OH" },
+            { jerseyNumber: 14, name: "Adis Lagumdzija", displayName: "Lagumdzija", position: "OPP" },
+            { jerseyNumber: 11, name: "Dragan Stankovic", displayName: "Stankovic", position: "MB" },
+            { jerseyNumber: 6, name: "Salvatore Rossini", displayName: "Rossini", position: "LIB" },
+          ],
+        },
+        {
+          name: "Perugia Block",
+          shortName: "PER",
+          primaryColor: "#7C3AED",
+          secondaryColor: "#A855F7",
+          players: [
+            { jerseyNumber: 6, name: "Simone Giannelli", displayName: "Giannelli", position: "SET" },
+            { jerseyNumber: 9, name: "Wilfredo Leon", displayName: "W. Leon", position: "OH" },
+            { jerseyNumber: 16, name: "Kamil Semeniuk", displayName: "Semeniuk", position: "OH" },
+            { jerseyNumber: 12, name: "Roberto Russo", displayName: "R. Russo", position: "MB" },
+            { jerseyNumber: 13, name: "Massimo Colaci", displayName: "Colaci", position: "LIB" },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "basketball",
+      teams: [
+        {
+          name: "LA Gold",
+          shortName: "LAL",
+          primaryColor: "#7E22CE",
+          secondaryColor: "#FACC15",
+          players: [
+            { jerseyNumber: 23, name: "LeBron James", displayName: "L. James", position: "SF" },
+            { jerseyNumber: 3, name: "Anthony Davis", displayName: "A. Davis", position: "PF" },
+            { jerseyNumber: 15, name: "Austin Reaves", displayName: "A. Reaves", position: "SG" },
+            { jerseyNumber: 1, name: "D'Angelo Russell", displayName: "D. Russell", position: "PG" },
+            { jerseyNumber: 28, name: "Rui Hachimura", displayName: "Hachimura", position: "PF" },
+          ],
+        },
+        {
+          name: "Boston Greens",
+          shortName: "BOS",
+          primaryColor: "#15803D",
+          secondaryColor: "#22C55E",
+          players: [
+            { jerseyNumber: 0, name: "Jayson Tatum", displayName: "J. Tatum", position: "SF" },
+            { jerseyNumber: 7, name: "Jaylen Brown", displayName: "J. Brown", position: "SG" },
+            { jerseyNumber: 9, name: "Derrick White", displayName: "D. White", position: "PG" },
+            { jerseyNumber: 4, name: "Jrue Holiday", displayName: "J. Holiday", position: "PG" },
+            { jerseyNumber: 8, name: "Kristaps Porzingis", displayName: "Porzingis", position: "C" },
+          ],
+        },
+      ],
+    },
+  ];
+
+  for (const sample of multiSportSamples) {
+    const sport = await prisma.sport.findUnique({ where: { slug: sample.slug } });
+    if (!sport) continue;
+    const count = await prisma.team.count({ where: { sportId: sport.id } });
+    if (count >= 2) continue;
+
+    for (const t of sample.teams) {
+      await prisma.team.create({
+        data: {
+          sportId: sport.id,
+          name: t.name,
+          shortName: t.shortName,
+          primaryColor: t.primaryColor,
+          secondaryColor: t.secondaryColor,
+          textColor: "#FFFFFF",
+          players: { create: t.players },
+        },
+      });
+    }
+    console.log(`Seeded starter teams for ${sample.slug}`);
+  }
+
   // 6. Ensure default Main Admin user exists
   const adminCount = await prisma.adminUser.count();
   if (adminCount === 0) {
@@ -307,6 +485,10 @@ async function main() {
         username,
         passwordHash: `${salt}:${hash}`,
         displayName: "Main Broadcast Admin",
+        role: "SUPER_ADMIN",
+        isEnabled: true,
+        allowedSportsJson: ["*"],
+        maxLiveGames: 20,
       },
     });
     console.log(`Created default Main Admin user: ${username}`);

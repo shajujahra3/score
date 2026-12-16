@@ -40,6 +40,12 @@ enum MatchPhase {
   FULL_TIME
 }
 
+enum UserRole {
+  SUPER_ADMIN
+  PRODUCER
+  OPERATOR
+}
+
 enum MatchEventType {
   GOAL
   OWN_GOAL
@@ -52,6 +58,7 @@ enum MatchEventType {
   PERIOD_START
   PERIOD_END
   SCORE_OVERRIDE
+  SPORT_ACTION
 }
 
 enum PenaltyKickResult {
@@ -77,6 +84,7 @@ model Sport {
 model Team {
   id             Int      @id @default(autoincrement())
   sportId        Int      @map("sport_id")
+  ownerId        Int?     @map("owner_id")
   name           String   @db.VarChar(120)
   shortName      String   @map("short_name") @db.VarChar(6)
   logoUrl        String?  @map("logo_url") @db.VarChar(512)
@@ -86,6 +94,7 @@ model Team {
   createdAt      DateTime @default(now()) @map("created_at")
 
   sport        Sport                 @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  owner        AdminUser?            @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   players      Player[]
   homeMatches  Match[]               @relation("HomeTeam")
   awayMatches  Match[]               @relation("AwayTeam")
@@ -94,6 +103,7 @@ model Team {
   penaltyKicks PenaltyShootoutKick[]
 
   @@index([sportId])
+  @@index([ownerId])
   @@index([shortName])
   @@map("teams")
 }
@@ -123,6 +133,8 @@ model Player {
 
 model Sponsor {
   id                 Int              @id @default(autoincrement())
+  ownerId            Int?             @map("owner_id")
+  isGlobal           Boolean          @default(true) @map("is_global")
   name               String           @db.VarChar(120)
   logoUrl            String           @map("logo_url") @db.VarChar(512)
   placement          SponsorPlacement @default(SCOREBUG_CORNER)
@@ -130,13 +142,18 @@ model Sponsor {
   isActive           Boolean          @default(true) @map("is_active")
   createdAt          DateTime         @default(now()) @map("created_at")
 
+  owner AdminUser? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
   @@index([isActive, placement])
+  @@index([ownerId])
   @@map("sponsors")
 }
 
 model Template {
   id          Int         @id @default(autoincrement())
   sportId     Int         @map("sport_id")
+  ownerId     Int?        @map("owner_id")
+  isGlobal    Boolean     @default(true) @map("is_global")
   name        String      @db.VarChar(120)
   themePreset ThemePreset @default(FIFA_MODERN) @map("theme_preset")
   layoutJson  Json        @map("layout_json")
@@ -144,16 +161,19 @@ model Template {
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
-  sport   Sport   @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  sport   Sport      @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  owner   AdminUser? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   matches Match[]
 
   @@index([sportId, isDefault])
+  @@index([ownerId])
   @@map("templates")
 }
 
 model Match {
   id                       Int         @id @default(autoincrement())
   sportId                  Int         @map("sport_id")
+  ownerId                  Int?        @map("owner_id")
   templateId               Int?        @map("template_id")
   title                    String      @db.VarChar(160)
   venue                    String?     @db.VarChar(160)
@@ -172,10 +192,12 @@ model Match {
   clockRunning             Boolean     @default(false) @map("clock_running")
   clockStartedAt           DateTime?   @map("clock_started_at")
   activeOverlayBannerJson  Json?       @map("active_overlay_banner_json")
+  sportStateJson           Json?       @map("sport_state_json")
   createdAt                DateTime    @default(now()) @map("created_at")
   updatedAt                DateTime    @updatedAt @map("updated_at")
 
   sport        Sport                 @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  owner        AdminUser?            @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   template     Template?             @relation(fields: [templateId], references: [id], onDelete: SetNull)
   homeTeam     Team                  @relation("HomeTeam", fields: [homeTeamId], references: [id], onDelete: Restrict)
   awayTeam     Team                  @relation("AwayTeam", fields: [awayTeamId], references: [id], onDelete: Restrict)
@@ -183,9 +205,11 @@ model Match {
   events       MatchEvent[]
   penaltyKicks PenaltyShootoutKick[]
   shareLinks   ControlShareLink[]
+  controllers  MatchController[]
 
   @@index([status])
   @@index([sportId])
+  @@index([ownerId])
   @@index([homeTeamId])
   @@index([awayTeamId])
   @@map("matches")
@@ -227,6 +251,7 @@ model MatchEvent {
   stoppageMinute    Int            @default(0) @map("stoppage_minute")
   period            String         @default("FIRST_HALF") @db.VarChar(32)
   notes             String?        @db.VarChar(255)
+  payloadJson       Json?          @map("payload_json")
   isUndone          Boolean        @default(false) @map("is_undone")
   createdAt         DateTime       @default(now()) @map("created_at")
 
@@ -260,14 +285,41 @@ model PenaltyShootoutKick {
 }
 
 model AdminUser {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique @db.VarChar(64)
-  passwordHash String   @map("password_hash") @db.VarChar(255)
-  displayName  String   @default("Broadcast Admin") @map("display_name") @db.VarChar(120)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id                Int      @id @default(autoincrement())
+  username          String   @unique @db.VarChar(64)
+  passwordHash      String   @map("password_hash") @db.VarChar(255)
+  displayName       String   @default("Broadcast Admin") @map("display_name") @db.VarChar(120)
+  role              UserRole @default(SUPER_ADMIN)
+  isEnabled         Boolean  @default(true) @map("is_enabled")
+  allowedSportsJson Json?    @map("allowed_sports_json")
+  maxLiveGames      Int      @default(5) @map("max_live_games")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
+  teams           Team[]
+  templates       Template[]
+  sponsors        Sponsor[]
+  ownedMatches    Match[]
+  assignedMatches MatchController[]
+
+  @@index([role, isEnabled])
   @@map("admin_users")
+}
+
+model MatchController {
+  id                Int      @id @default(autoincrement())
+  matchId           Int      @map("match_id")
+  userId            Int      @map("user_id")
+  canEditLineup     Boolean  @default(true) @map("can_edit_lineup")
+  canControlOverlay Boolean  @default(true) @map("can_control_overlay")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  match Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@index([userId])
+  @@map("match_controllers")
 }
 
 model ControlShareLink {

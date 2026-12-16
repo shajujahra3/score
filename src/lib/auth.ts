@@ -6,7 +6,29 @@ import {
   CONTROLLER_TOKEN_HEADER,
   verifyAdminSessionToken,
   type AdminSessionPayload,
+  type UserRoleType,
 } from "./auth-token";
+
+export const ALL_SPORT_SLUGS = [
+  "soccer",
+  "cricket",
+  "padel",
+  "badminton",
+  "volleyball",
+  "basketball",
+] as const;
+
+export type SupportedSportSlug = (typeof ALL_SPORT_SLUGS)[number];
+
+export interface AuthenticatedUser {
+  id: number;
+  username: string;
+  displayName: string;
+  role: UserRoleType;
+  isEnabled: boolean;
+  allowedSports: string[];
+  maxLiveGames: number;
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -27,6 +49,26 @@ export function generateShareToken(): string {
   return crypto.randomBytes(20).toString("base64url");
 }
 
+export function parseAllowedSports(raw: unknown, role: UserRoleType): string[] {
+  if (role === "SUPER_ADMIN") return ["*"];
+  if (Array.isArray(raw)) {
+    const cleaned = raw
+      .map((s) => String(s).toLowerCase().trim())
+      .filter((s) => s === "*" || (ALL_SPORT_SLUGS as readonly string[]).includes(s));
+    if (cleaned.length > 0) return Array.from(new Set(cleaned));
+  }
+  return [...ALL_SPORT_SLUGS];
+}
+
+export function isSportAllowed(
+  user: Pick<AuthenticatedUser, "role" | "allowedSports">,
+  sportSlug: string
+): boolean {
+  if (user.role === "SUPER_ADMIN") return true;
+  if (user.allowedSports.includes("*")) return true;
+  return user.allowedSports.includes(sportSlug.toLowerCase());
+}
+
 export async function ensureDefaultAdminUser() {
   const count = await prisma.adminUser.count();
   if (count > 0) return;
@@ -39,6 +81,10 @@ export async function ensureDefaultAdminUser() {
       username,
       passwordHash: hashPassword(password),
       displayName: "Main Broadcast Admin",
+      role: "SUPER_ADMIN",
+      isEnabled: true,
+      allowedSportsJson: ["*"],
+      maxLiveGames: 20,
     },
   });
 }
@@ -47,6 +93,69 @@ export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
   return verifyAdminSessionToken(token);
+}
+
+export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
+  const session = await getAdminSession();
+  if (!session) return null;
+
+  const user = await prisma.adminUser.findUnique({
+    where: { id: session.uid },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      role: true,
+      isEnabled: true,
+      allowedSportsJson: true,
+      maxLiveGames: true,
+    },
+  });
+
+  if (!user || !user.isEnabled) return null;
+
+  const role = (user.role as UserRoleType) || "OPERATOR";
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role,
+    isEnabled: user.isEnabled,
+    allowedSports: parseAllowedSports(user.allowedSportsJson, role),
+    maxLiveGames: user.maxLiveGames ?? 5,
+  };
+}
+
+export async function requireSuperAdmin(): Promise<AuthenticatedUser | null> {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "SUPER_ADMIN") return null;
+  return user;
+}
+
+export async function canUserAccessMatch(
+  user: AuthenticatedUser,
+  matchId: number
+): Promise<boolean> {
+  if (user.role === "SUPER_ADMIN") return true;
+
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: {
+      ownerId: true,
+      controllers: {
+        where: { userId: user.id },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!match) return false;
+  if (match.ownerId === user.id) return true;
+  if (match.controllers.length > 0) return true;
+  // Legacy unowned matches are accessible to producers
+  if (match.ownerId === null && user.role === "PRODUCER") return true;
+  return false;
 }
 
 export async function validateControlShareToken(
@@ -112,8 +221,8 @@ export async function validateControlShareToken(
 }
 
 /**
- * Checks whether an incoming API request is authorized as Main Admin
- * OR via a valid, enabled Control Share Link token header (`x-control-token`).
+ * Checks whether an incoming API request is authorized as an authenticated user
+ * (Super Admin, Match Owner, or Assigned MatchController) OR via a valid Control Share Link (`x-control-token`).
  */
 export async function checkControlAccess(
   request: Request,
@@ -121,11 +230,31 @@ export async function checkControlAccess(
 ): Promise<{
   authorized: boolean;
   role: "admin" | "controller" | "none";
+  user?: AuthenticatedUser;
   error?: string;
 }> {
-  const admin = await getAdminSession();
-  if (admin) {
-    return { authorized: true, role: "admin" };
+  const user = await getCurrentUser();
+  if (user) {
+    if (matchId === undefined) {
+      return {
+        authorized: true,
+        role: user.role === "SUPER_ADMIN" ? "admin" : "controller",
+        user,
+      };
+    }
+    const allowed = await canUserAccessMatch(user, matchId);
+    if (allowed) {
+      return {
+        authorized: true,
+        role: user.role === "SUPER_ADMIN" ? "admin" : "controller",
+        user,
+      };
+    }
+    return {
+      authorized: false,
+      role: "none",
+      error: "You do not have control access to this match.",
+    };
   }
 
   const shareToken = request.headers.get(CONTROLLER_TOKEN_HEADER);
