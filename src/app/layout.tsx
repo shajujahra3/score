@@ -6,6 +6,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import "./globals.css";
+import { ChunkErrorRecovery } from "@/components/layout/ChunkErrorRecovery";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -55,6 +56,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="font-sans antialiased bg-transparent text-slate-100 selection:bg-sky-500/30"
       >
+        <ChunkErrorRecovery />
         {children}
       </body>
     </html>
