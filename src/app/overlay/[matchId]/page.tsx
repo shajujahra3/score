@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useMatchStream } from "@/hooks/useMatchStream";
 import { BroadcastCanvas } from "@/components/overlay/BroadcastCanvas";
@@ -17,8 +17,23 @@ function OverlayMatchInner() {
     Number.isInteger(matchId) && matchId > 0 ? matchId : null
   );
 
+  useEffect(() => {
+    if (match) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code === "KeyF" || e.key.toLowerCase() === "f") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [match]);
+
   if (!match) {
-    // Keep clean transparent canvas in OBS while connecting or if match not ready
     return (
       <div
         className="w-screen h-screen overflow-hidden"

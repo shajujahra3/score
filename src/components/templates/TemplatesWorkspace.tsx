@@ -33,6 +33,7 @@ import {
   type ThemePresetType,
 } from "@/lib/types";
 import { BroadcastCanvas } from "@/components/overlay/BroadcastCanvas";
+import { CustomSceneDesigner } from "./CustomSceneDesigner";
 
 const PRESET_DEFAULTS: Record<ThemePresetType, Partial<TemplateLayout>> = {
   FIFA_MODERN: {
@@ -561,6 +562,9 @@ function buildPreviewMatch(
 }
 
 export function TemplatesWorkspace() {
+  const [workspaceMode, setWorkspaceMode] = useState<"theme" | "designer">(
+    "theme"
+  );
   const [editorTab, setEditorTab] = useState<"style" | "branding" | "visibility">(
     "style"
   );
@@ -953,6 +957,34 @@ export function TemplatesWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Mode Switcher: Theme Preview vs Drag & Drop Layer Builder */}
+          <div className="flex items-center rounded-xl bg-slate-900 border border-slate-800 p-1">
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode("theme")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                workspaceMode === "theme"
+                  ? "bg-sky-500/20 text-sky-200 border border-sky-400/40"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Theme &amp; Preview</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode("designer")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                workspaceMode === "designer"
+                  ? "bg-amber-500 text-slate-950"
+                  : "text-amber-300 hover:text-amber-200"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Drag &amp; Drop Layer Builder</span>
+            </button>
+          </div>
+
           <button
             type="button"
             disabled={busy}
@@ -994,7 +1026,51 @@ export function TemplatesWorkspace() {
         </div>
       )}
 
-      {/* Split Screen */}
+      {workspaceMode === "designer" ? (
+        <div className="space-y-4">
+          {/* Quick Template Switcher Bar inside Designer Mode */}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                Editing Template:
+              </span>
+              {templates.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => selectTemplate(tpl)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 transition-colors ${
+                    selectedId === tpl.id
+                      ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
+                      : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {tpl.isDefault && (
+                    <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+                  )}
+                  <span>{tpl.name}</span>
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              dir="auto"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white w-56"
+              placeholder="Template Name"
+            />
+          </div>
+
+          <CustomSceneDesigner
+            layout={layout}
+            match={previewMatch}
+            onChangeLayout={setLayout}
+            onUploadAsset={uploadAsset}
+          />
+        </div>
+      ) : (
+      /* Split Screen */
       <div className="grid grid-cols-1 xl:grid-cols-[440px_1fr] gap-5 items-start">
         {/* Left Controls Sidebar */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/85 overflow-hidden flex flex-col max-h-[860px]">
@@ -2213,6 +2289,7 @@ export function TemplatesWorkspace() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

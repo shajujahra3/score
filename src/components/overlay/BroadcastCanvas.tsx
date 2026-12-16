@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   DEFAULT_TEMPLATE_LAYOUT,
   normalizeTemplateLayout,
   type ActiveBanner,
   type HydratedMatch,
+  type StatusSlateMode,
   type TemplateLayout,
   type ThemePresetType,
 } from "@/lib/types";
+import type { CustomSceneId } from "@/lib/custom-layers";
 import { useSyncedClock } from "@/hooks/useSyncedClock";
 import { Scorebug } from "./Scorebug";
 import { EventBanners } from "./EventBanners";
@@ -21,6 +23,7 @@ import {
   BackgroundImageLayer,
   BrandingLogosLayer,
 } from "./BrandingOverlays";
+import { CustomSceneRenderer } from "./CustomSceneRenderer";
 
 interface BroadcastCanvasProps {
   match: HydratedMatch;
@@ -89,6 +92,50 @@ function resolveBackgroundStyle(
   return { background: "transparent" };
 }
 
+function mapSlateToSceneId(slate: StatusSlateMode): CustomSceneId | null {
+  switch (slate) {
+    case "KICK_OFF":
+      return "kickoff";
+    case "HALF_TIME":
+      return "halftime";
+    case "FULL_TIME":
+      return "fulltime";
+    case "EXTRA_TIME":
+      return "extratime";
+    case "PENALTIES":
+      return "penalties";
+    default:
+      return null;
+  }
+}
+
+function mapBannerToSceneId(banner: ActiveBanner | null): CustomSceneId | null {
+  if (!banner) return null;
+  switch (banner.type) {
+    case "GOAL":
+      return "goal";
+    case "CARD":
+      return "card";
+    case "SUBSTITUTION":
+      return "substitution";
+    case "CUSTOM":
+      return "custom";
+    case "SPONSOR_BANNER":
+      return "sponsor";
+    default:
+      return null;
+  }
+}
+
+type FullscreenDoc = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenEl = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
 export function BroadcastCanvas({
   match,
   serverTimeOffsetMs = 0,
@@ -101,9 +148,11 @@ export function BroadcastCanvas({
   contained = false,
 }: BroadcastCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [fitScale, setFitScale] = useState(1);
   const [nowTick, setNowTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showFsHint, setShowFsHint] = useState(false);
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -111,37 +160,70 @@ export function BroadcastCanvas({
 
   useEffect(() => {
     if (contained) return;
+    const doc = document as FullscreenDoc;
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      setIsFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
     };
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("webkitfullscreenchange", onFsChange);
+    };
   }, [contained]);
 
-  const toggleOverlayFullscreen = () => {
+  const toggleOverlayFullscreen = useCallback(() => {
     if (typeof document === "undefined") return;
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
+    const doc = document as FullscreenDoc;
+    const activeFs = doc.fullscreenElement || doc.webkitFullscreenElement;
+    if (!activeFs) {
+      // Request fullscreen on containerRef so bg=black / bg=green fills 100% cleanly
+      const target = (containerRef.current || document.documentElement) as FullscreenEl;
+      if (target.requestFullscreen) {
+        target.requestFullscreen().catch(() => {
+          (document.documentElement as FullscreenEl).requestFullscreen?.().catch(() => {});
+        });
+      } else if (target.webkitRequestFullscreen) {
+        target.webkitRequestFullscreen();
+      }
+    } else if (doc.exitFullscreen) {
+      doc.exitFullscreen().catch(() => {});
+    } else if (doc.webkitExitFullscreen) {
+      doc.webkitExitFullscreen();
     }
-  };
+  }, []);
 
-  // Headless fullscreen keyboard shortcut on Overlay page (Press F or Alt+Enter)
+  // Headless fullscreen keyboard shortcut on Overlay page (Press F on EN or AR keyboard, or Alt+Enter)
   useEffect(() => {
     if (contained) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) ||
-        (e.altKey && e.key === "Enter")
-      ) {
+      const isFKey =
+        (e.code === "KeyF" || e.key.toLowerCase() === "f") &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey;
+      const isAltEnter = e.altKey && e.key === "Enter";
+      if (isFKey || isAltEnter) {
         e.preventDefault();
         toggleOverlayFullscreen();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [contained, toggleOverlayFullscreen]);
+
+  const handleMouseMove = useCallback(() => {
+    if (contained) return;
+    setShowFsHint(true);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => setShowFsHint(false), 2400);
   }, [contained]);
+
+  useEffect(() => {
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
+  }, []);
 
   const layout = useMemo<TemplateLayout>(() => {
     const base = normalizeTemplateLayout(
@@ -163,7 +245,7 @@ export function BroadcastCanvas({
 
   const clock = useSyncedClock(match, serverTimeOffsetMs);
 
-  // Measure container so 1920x1080 scales crisply to OBS 1080p, 4K, or preview box
+  // Measure container so 1920x1080 scales crisply to OBS 1080p, 4K, fullscreen, or preview box
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -181,9 +263,11 @@ export function BroadcastCanvas({
     const observer = new ResizeObserver(update);
     observer.observe(el);
     window.addEventListener("resize", update);
+    document.addEventListener("fullscreenchange", update);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", update);
+      document.removeEventListener("fullscreenchange", update);
     };
   }, []);
 
@@ -270,12 +354,43 @@ export function BroadcastCanvas({
       )
     : [];
 
+  // Custom drag-and-drop scene resolution
+  const customScenes = layout.customScenes ?? {};
+  const customScorebug = customScenes.scorebug;
+  const useCustomScorebug = Boolean(
+    customScorebug?.enabled && customScorebug.layers.length > 0
+  );
+
+  const customPenalties = customScenes.penalties;
+  const useCustomPenalties = Boolean(
+    customPenalties?.enabled && customPenalties.layers.length > 0
+  );
+
+  const slateSceneId = mapSlateToSceneId(match.overlayState.statusSlate);
+  const customSlateScene = slateSceneId ? customScenes[slateSceneId] : undefined;
+  const useCustomSlate = Boolean(
+    slateSceneId &&
+      customSlateScene?.enabled &&
+      customSlateScene.layers.length > 0
+  );
+
+  const bannerSceneId = mapBannerToSceneId(activeBanner);
+  const customBannerScene = bannerSceneId
+    ? customScenes[bannerSceneId]
+    : undefined;
+  const useCustomBanner = Boolean(
+    bannerSceneId &&
+      customBannerScene?.enabled &&
+      customBannerScene.layers.length > 0
+  );
+
   const bgStyle = resolveBackgroundStyle(bgParam, match, layout);
 
   return (
     <div
       ref={containerRef}
       onDoubleClick={!contained ? toggleOverlayFullscreen : undefined}
+      onMouseMove={!contained ? handleMouseMove : undefined}
       className={`relative overflow-hidden select-none flex items-center justify-center ${
         contained ? "w-full h-full" : "w-screen h-screen"
       }`}
@@ -296,22 +411,53 @@ export function BroadcastCanvas({
         {/* Channel Watermark & Tournament Corner Logo */}
         <BrandingLogosLayer layout={layout} />
 
-        {/* Scorebug with clean hide/show animation */}
-        <Scorebug
-          match={match}
-          clock={clock}
-          layout={layout}
-          themePreset={themePreset}
-          visible={scorebugVisible}
-          cornerSponsor={cornerSponsor}
-        />
+        {/* Scorebug (Custom Layer Design OR Built-in Broadcast Scorebug) */}
+        {useCustomScorebug ? (
+          <CustomSceneRenderer
+            sceneId="scorebug"
+            layers={customScorebug!.layers}
+            visible={scorebugVisible}
+            match={match}
+            clock={clock}
+            layout={layout}
+            activeSponsor={cornerSponsor}
+            zClassName="z-20"
+          />
+        ) : (
+          <Scorebug
+            match={match}
+            clock={clock}
+            layout={layout}
+            themePreset={themePreset}
+            visible={scorebugVisible}
+            cornerSponsor={cornerSponsor}
+          />
+        )}
 
-        <PenaltyTracker
-          match={match}
-          layout={layout}
-          themePreset={themePreset}
-        />
+        {/* Penalty Shootout Tracker */}
+        {useCustomPenalties ? (
+          <CustomSceneRenderer
+            sceneId="penalties"
+            layers={customPenalties!.layers}
+            visible={Boolean(
+              match.overlayState.showPenaltyTracker ||
+                match.phase === "PENALTIES"
+            )}
+            match={match}
+            clock={clock}
+            layout={layout}
+            activeSponsor={cornerSponsor}
+            zClassName="z-25"
+          />
+        ) : (
+          <PenaltyTracker
+            match={match}
+            layout={layout}
+            themePreset={themePreset}
+          />
+        )}
 
+        {/* Team Lineup Overlay */}
         <LineupOverlay
           match={match}
           layout={layout}
@@ -319,17 +465,46 @@ export function BroadcastCanvas({
           footerSponsor={footerSponsor}
         />
 
-        <StatusSlate
-          match={match}
-          layout={layout}
-          themePreset={themePreset}
-        />
+        {/* Match Status Slates (Kick-Off, Half-Time, Full-Time, Extra-Time, Penalties) */}
+        {useCustomSlate && slateSceneId ? (
+          <CustomSceneRenderer
+            sceneId={slateSceneId}
+            layers={customSlateScene!.layers}
+            visible={match.overlayState.statusSlate !== "NONE"}
+            match={match}
+            clock={clock}
+            layout={layout}
+            activeSponsor={cornerSponsor}
+            zClassName="z-35"
+          />
+        ) : (
+          <StatusSlate
+            match={match}
+            layout={layout}
+            themePreset={themePreset}
+          />
+        )}
 
-        <EventBanners
-          banner={activeBanner}
-          layout={layout}
-          themePreset={themePreset}
-        />
+        {/* Event & Lower-Third Banners (Goal, Card, Sub, Custom, Sponsor) */}
+        {useCustomBanner && bannerSceneId ? (
+          <CustomSceneRenderer
+            sceneId={bannerSceneId}
+            layers={customBannerScene!.layers}
+            visible={Boolean(activeBanner)}
+            match={match}
+            clock={clock}
+            layout={layout}
+            banner={activeBanner}
+            activeSponsor={cornerSponsor}
+            zClassName="z-40"
+          />
+        ) : (
+          <EventBanners
+            banner={activeBanner}
+            layout={layout}
+            themePreset={themePreset}
+          />
+        )}
 
         <SponsorStrip
           sponsors={rotatingSponsors}
@@ -339,24 +514,31 @@ export function BroadcastCanvas({
         />
       </div>
 
-      {/* Subtle hover-only Fullscreen toggle for direct browser output (hidden when idle so OBS/vMix stays 100% clean) */}
+      {/* Subtle mouse-reveal Fullscreen button (100% invisible when idle so OBS/vMix captures stay clean) */}
       {!contained && (
-        <div className="fixed bottom-3 right-3 z-[60] opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+        <div
+          className={`fixed bottom-3 right-3 z-[60] transition-opacity duration-200 ${
+            showFsHint
+              ? "opacity-90"
+              : "opacity-0 hover:opacity-100 focus-within:opacity-100"
+          }`}
+        >
           <button
             type="button"
             onClick={toggleOverlayFullscreen}
             title={
               isFullscreen
                 ? "Exit Fullscreen (Press F)"
-                : "Headless Fullscreen Overlay (Press F)"
+                : "Fullscreen Overlay (Press F)"
             }
-            className="p-2 rounded-lg bg-slate-950/75 hover:bg-slate-900 border border-white/20 text-white/90 shadow-lg backdrop-blur-md transition-colors"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/85 hover:bg-slate-900 border border-white/25 text-white text-xs font-bold shadow-xl backdrop-blur-md transition-colors"
           >
             {isFullscreen ? (
-              <Minimize2 className="w-4 h-4" />
+              <Minimize2 className="w-3.5 h-3.5" />
             ) : (
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="w-3.5 h-3.5" />
             )}
+            <span>{isFullscreen ? "Exit" : "Fullscreen (F)"}</span>
           </button>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense } from "react";
+import React, { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMatchStream } from "@/hooks/useMatchStream";
 import { BroadcastCanvas } from "@/components/overlay/BroadcastCanvas";
@@ -12,6 +12,23 @@ function LiveOverlayInner() {
   const scaleParam = scaleRaw ? Number(scaleRaw) : null;
 
   const { match, serverTimeOffsetMs } = useMatchStream("live");
+
+  // Also allow pressing F while waiting for a live match to connect
+  useEffect(() => {
+    if (match) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code === "KeyF" || e.key.toLowerCase() === "f") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [match]);
 
   if (!match) {
     return (

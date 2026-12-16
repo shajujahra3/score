@@ -1,3 +1,5 @@
+import type { CustomScenesMap } from "./custom-layers";
+
 export type ThemePresetType =
   | "FIFA_MODERN"
   | "CHAMPIONS_DARK"
@@ -130,6 +132,7 @@ export interface TemplateLayout {
     showRotatingStrip: boolean;
     rotationIntervalSec: number;
   };
+  customScenes?: CustomScenesMap;
 }
 
 export const DEFAULT_TEMPLATE_LAYOUT: TemplateLayout = {
@@ -491,6 +494,7 @@ export function normalizeTemplateLayout(raw: unknown): TemplateLayout {
       ...DEFAULT_TEMPLATE_LAYOUT.sponsorSettings,
       ...(obj.sponsorSettings ?? {}),
     },
+    customScenes: obj.customScenes ?? {},
   };
 }
 
