@@ -27,7 +27,7 @@ export function formatApiError(err: unknown, fallback: string): string {
   if (err && typeof err === "object") {
     const msg = "message" in err ? String((err as { message: unknown }).message) : "";
     if (msg.includes("Can't reach database server")) {
-      return "Cannot connect to MySQL at localhost:3306. Start MySQL and run `npm run db:setup`.";
+      return "Cannot connect to the MySQL database server. Check DATABASE_URL and ensure MySQL is running, then run `npm run db:setup`.";
     }
     if (msg.includes("does not exist in the current database")) {
       return "Database tables not initialized yet. Run `npm run db:setup`.";

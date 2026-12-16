@@ -30,7 +30,7 @@ export async function POST(request: Request) {
 
     if (!ALLOWED_CATEGORIES.has(rawCategory)) {
       return NextResponse.json(
-        { error: "Invalid upload category. Use teams, players, or sponsors." },
+        { error: "Invalid upload category. Use teams, players, sponsors, branding, or backgrounds." },
         { status: 400 }
       );
     }
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
     if (file.size > MAX_BYTES) {
       return NextResponse.json(
-        { error: "File exceeds 5MB limit" },
+        { error: "File exceeds 12MB limit" },
         { status: 400 }
       );
     }
